@@ -1,0 +1,112 @@
+"""Application settings: data directory and optional ``config.toml``.
+
+Resolution order for the data directory: explicit argument, ``ORBIS_DATA_DIR`` environment
+variable, then the per-user data directory (``%LOCALAPPDATA%\\Orbis`` on Windows,
+``~/Library/Application Support/Orbis`` on macOS).
+
+``config.toml`` (in the data directory, or given with ``--config``) may contain::
+
+    [server]
+    host = "127.0.0.1"   # "0.0.0.0" exposes the app on the LAN WITHOUT authentication
+    port = 8000
+
+    [[sources]]
+    name = "NAS"
+    path = '\\\\NASCTO\\share\\PRISMA'
+    watch = false
+"""
+
+from __future__ import annotations
+
+import os
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from platformdirs import user_data_dir
+
+from orbis.branding import APP_NAME, APP_SLUG
+
+ENV_DATA_DIR = f"{APP_SLUG.upper()}_DATA_DIR"
+ENV_CONFIG = f"{APP_SLUG.upper()}_CONFIG"
+
+
+class ConfigError(ValueError):
+    pass
+
+
+@dataclass(frozen=True, slots=True)
+class SourceConfig:
+    name: str
+    path: str
+    watch: bool = False
+    enabled: bool = True
+
+
+@dataclass(frozen=True, slots=True)
+class Settings:
+    data_dir: Path
+    host: str = "127.0.0.1"
+    port: int = 8000
+    sources: tuple[SourceConfig, ...] = field(default_factory=tuple)
+    config_path: Path | None = None
+
+    @property
+    def db_path(self) -> Path:
+        return self.data_dir / "index.sqlite3"
+
+    @property
+    def cache_dir(self) -> Path:
+        return self.data_dir / "cache"
+
+    @property
+    def log_dir(self) -> Path:
+        return self.data_dir / "logs"
+
+
+def default_data_dir() -> Path:
+    return Path(user_data_dir(APP_NAME, appauthor=False))
+
+
+def load_settings(
+    data_dir: Path | str | None = None, config_path: Path | str | None = None
+) -> Settings:
+    if data_dir is None:
+        data_dir = os.environ.get(ENV_DATA_DIR) or default_data_dir()
+    data_dir = Path(data_dir).expanduser()
+
+    if config_path is None:
+        env_cfg = os.environ.get(ENV_CONFIG)
+        config_path = Path(env_cfg) if env_cfg else data_dir / "config.toml"
+    config_path = Path(config_path).expanduser()
+
+    if not config_path.is_file():
+        return Settings(data_dir=data_dir, config_path=None)
+
+    try:
+        raw = tomllib.loads(config_path.read_text(encoding="utf-8"))
+    except (tomllib.TOMLDecodeError, OSError) as exc:
+        raise ConfigError(f"cannot read {config_path}: {exc}") from exc
+
+    server = raw.get("server", {})
+    sources = []
+    for i, item in enumerate(raw.get("sources", [])):
+        try:
+            sources.append(
+                SourceConfig(
+                    name=str(item["name"]).strip(),
+                    path=str(item["path"]).strip(),
+                    watch=bool(item.get("watch", False)),
+                    enabled=bool(item.get("enabled", True)),
+                )
+            )
+        except KeyError as exc:
+            raise ConfigError(f"{config_path}: sources[{i}] is missing {exc}") from exc
+
+    return Settings(
+        data_dir=data_dir,
+        host=str(server.get("host", "127.0.0.1")),
+        port=int(server.get("port", 8000)),
+        sources=tuple(sources),
+        config_path=config_path,
+    )

@@ -1,0 +1,342 @@
+"""Incremental, read-only scanner of source folders (mission-agnostic).
+
+For each source: walk the tree, hand candidate files to the matching reader, and update
+the index. Files whose (relative path, size, mtime) did not change are skipped. Files no
+longer found are marked missing, except under folders that could not be listed. A source
+whose root is unreachable keeps its index entries untouched.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import sqlite3
+import threading
+import time
+from collections.abc import Callable, Iterator
+from dataclasses import asdict, dataclass, field
+from pathlib import Path, PurePosixPath
+
+from orbis.db import utcnow
+from orbis.models import ContainerType, FileLocation, IndexStatus, SceneRecord
+from orbis.readers import ReadContext, ReaderError, reader_for
+from orbis.readers.base import MissionReader
+from orbis.store import (
+    Source,
+    get_source,
+    list_sources,
+    set_source_reachable,
+    upsert_location,
+    upsert_scene,
+)
+
+log = logging.getLogger(__name__)
+
+# Folder names never descended into (NAS/OS housekeeping folders).
+EXCLUDED_DIRS = frozenset(
+    {"@eaDir", "#recycle", "#snapshot", "$RECYCLE.BIN", "System Volume Information", "__MACOSX"}
+)
+COMMIT_EVERY = 25
+
+
+@dataclass
+class ScanProgress:
+    source_id: int
+    source_name: str
+    scan_run_id: int | None = None
+    status: str = "running"  # running | done | unreachable | failed | cancelled
+    files_seen: int = 0
+    candidates: int = 0
+    indexed: int = 0
+    skipped: int = 0
+    missing: int = 0
+    errors: int = 0
+    current_path: str | None = None
+    message: str | None = None
+    started_at: str = field(default_factory=utcnow)
+    finished_at: str | None = None
+
+    def as_dict(self) -> dict[str, object]:
+        return asdict(self)
+
+
+ProgressCallback = Callable[[ScanProgress], None]
+
+
+@dataclass(frozen=True, slots=True)
+class _Candidate:
+    path: Path
+    rel_path: str
+    size: int
+    mtime: float
+    reader: MissionReader
+
+
+def _container_of(path: Path) -> ContainerType:
+    return ContainerType.ZIP if path.suffix.lower() == ".zip" else ContainerType.HE5
+
+
+def _root_is_reachable(root: Path) -> bool:
+    try:
+        return root.is_dir()
+    except OSError:
+        return False
+
+
+class Scanner:
+    def __init__(
+        self,
+        conn: sqlite3.Connection,
+        cache_dir: Path | None = None,
+        on_progress: ProgressCallback | None = None,
+        cancel: threading.Event | None = None,
+    ) -> None:
+        self.conn = conn
+        self.ctx = ReadContext(cache_dir=cache_dir)
+        self.on_progress = on_progress
+        self.cancel = cancel or threading.Event()
+
+    # -- public API ---------------------------------------------------------------------
+
+    def scan_all(self) -> list[ScanProgress]:
+        return [self.scan_source(s) for s in list_sources(self.conn) if s.enabled]
+
+    def scan_source(self, source: Source | int) -> ScanProgress:
+        if isinstance(source, int):
+            source = get_source(self.conn, source)
+        progress = ScanProgress(source_id=source.id, source_name=source.name)
+        with self.conn:
+            cur = self.conn.execute(
+                "INSERT INTO scan_runs (source_id, started_at, status) VALUES (?, ?, 'running')",
+                (source.id, progress.started_at),
+            )
+        progress.scan_run_id = cur.lastrowid
+        self._emit(progress)
+
+        root = Path(source.root_path)
+        try:
+            if not _root_is_reachable(root):
+                progress.status = "unreachable"
+                progress.message = f"source root not reachable: {source.root_path}"
+                log.warning(
+                    "source not reachable", extra={"source": source.name, "root": str(root)}
+                )
+                with self.conn:
+                    set_source_reachable(self.conn, source.id, False)
+            else:
+                with self.conn:
+                    set_source_reachable(self.conn, source.id, True)
+                self._scan_reachable(source, root, progress)
+        except Exception as exc:  # never let a scan die silently
+            log.exception("scan failed", extra={"source": source.name})
+            progress.status = "failed"
+            progress.message = f"{type(exc).__name__}: {exc}"
+            self.conn.rollback()
+        finally:
+            progress.finished_at = utcnow()
+            progress.current_path = None
+            self._finish_run(progress)
+            self._emit(progress)
+        return progress
+
+    # -- internals ----------------------------------------------------------------------
+
+    def _scan_reachable(self, source: Source, root: Path, progress: ScanProgress) -> None:
+        known = {
+            r["rel_path"]: (r["id"], r["size"], r["mtime"], r["index_status"])
+            for r in self.conn.execute(
+                "SELECT id, rel_path, size, mtime, index_status FROM locations WHERE source_id = ?",
+                (source.id,),
+            )
+        }
+        seen_unchanged: list[int] = []
+        seen_paths: set[str] = set()
+        failed_dirs: list[str] = []
+        pending = 0
+        last_emit = 0.0
+
+        for cand in self._walk(root, source, progress, failed_dirs):
+            if self.cancel.is_set():
+                progress.status = "cancelled"
+                break
+            seen_paths.add(cand.rel_path)
+            prev = known.get(cand.rel_path)
+            if prev is not None and prev[1] == cand.size and prev[2] == cand.mtime:
+                seen_unchanged.append(prev[0])
+                progress.skipped += 1
+            else:
+                progress.current_path = str(cand.path)
+                self._emit(progress)
+                self._index_file(source, cand, progress)
+                pending += 1
+                if pending >= COMMIT_EVERY:
+                    self.conn.commit()
+                    pending = 0
+            now = time.monotonic()
+            if now - last_emit > 0.5:
+                self._emit(progress)
+                last_emit = now
+
+        now_iso = utcnow()
+        self.conn.executemany(
+            "UPDATE locations SET last_seen_at = ?, missing = 0 WHERE id = ?",
+            [(now_iso, loc_id) for loc_id in seen_unchanged],
+        )
+        if progress.status != "cancelled":
+            gone = [
+                loc_id
+                for rel, (loc_id, *_rest) in known.items()
+                if rel not in seen_paths and not _under_any(rel, failed_dirs)
+            ]
+            newly_missing = 0
+            for loc_id in gone:
+                cur = self.conn.execute(
+                    "UPDATE locations SET missing = 1 WHERE id = ? AND missing = 0", (loc_id,)
+                )
+                newly_missing += cur.rowcount
+            progress.missing = len(gone)
+            if newly_missing:
+                log.info(
+                    "files marked missing", extra={"source": source.name, "count": newly_missing}
+                )
+            self.conn.execute(
+                "UPDATE sources SET last_scan_at = ? WHERE id = ?", (now_iso, source.id)
+            )
+            progress.status = "done"
+        self.conn.commit()
+
+    def _walk(
+        self, root: Path, source: Source, progress: ScanProgress, failed_dirs: list[str]
+    ) -> Iterator[_Candidate]:
+        stack: list[tuple[Path, PurePosixPath]] = [(root, PurePosixPath())]
+        while stack:
+            directory, rel_dir = stack.pop()
+            try:
+                with os.scandir(directory) as it:
+                    entries = sorted(it, key=lambda e: e.name)
+            except OSError as exc:
+                failed_dirs.append(rel_dir.as_posix())
+                self._record_error(source, progress, str(directory), "walk", str(exc))
+                continue
+            subdirs: list[tuple[Path, PurePosixPath]] = []
+            for entry in entries:
+                try:
+                    if entry.is_dir(follow_symlinks=False):
+                        if entry.name.startswith(".") or entry.name in EXCLUDED_DIRS:
+                            continue
+                        subdirs.append((Path(entry.path), rel_dir / entry.name))
+                        continue
+                    if not entry.is_file():
+                        continue
+                    progress.files_seen += 1
+                    reader = reader_for(Path(entry.name))
+                    if reader is None:
+                        continue
+                    st = entry.stat()
+                except OSError as exc:
+                    # Unknown state: protect any indexed copy here from being marked missing.
+                    failed_dirs.append((rel_dir / entry.name).as_posix())
+                    self._record_error(source, progress, entry.path, "walk", str(exc))
+                    continue
+                progress.candidates += 1
+                yield _Candidate(
+                    path=Path(entry.path),
+                    rel_path=(rel_dir / entry.name).as_posix(),
+                    size=st.st_size,
+                    mtime=st.st_mtime,
+                    reader=reader,
+                )
+            stack.extend(reversed(subdirs))
+
+    def _index_file(self, source: Source, cand: _Candidate, progress: ScanProgress) -> None:
+        reader = cand.reader
+        status = IndexStatus.OK
+        message: str | None = None
+        started = time.perf_counter()
+        try:
+            record = reader.read_metadata(cand.path, self.ctx)
+        except ReaderError as exc:
+            status, message = IndexStatus.ERROR, str(exc)
+            record = SceneRecord.from_filename(reader.parse_filename(cand.path))
+            self._record_error(source, progress, str(cand.path), "read", message)
+        except Exception as exc:  # a reader bug must not stop the scan
+            status, message = IndexStatus.ERROR, f"{type(exc).__name__}: {exc}"
+            log.exception("reader crashed", extra={"path": str(cand.path), "reader": reader.name})
+            record = SceneRecord.from_filename(reader.parse_filename(cand.path))
+            self._record_error(source, progress, str(cand.path), "internal", message)
+
+        scene_id = upsert_scene(self.conn, record, reader.name, status)
+        upsert_location(
+            self.conn,
+            scene_id,
+            FileLocation(
+                source_id=source.id,
+                path=str(cand.path),
+                rel_path=cand.rel_path,
+                container=_container_of(cand.path),
+                size=cand.size,
+                mtime=cand.mtime,
+            ),
+            status,
+            message,
+        )
+        progress.indexed += 1
+        log.debug(
+            "indexed",
+            extra={
+                "path": str(cand.path),
+                "product_id": record.product_id,
+                "status": str(status),
+                "geometry": str(record.geometry_source),
+                "seconds": round(time.perf_counter() - started, 3),
+            },
+        )
+
+    def _record_error(
+        self, source: Source, progress: ScanProgress, path: str, kind: str, message: str
+    ) -> None:
+        progress.errors += 1
+        log.warning(
+            "scan error",
+            extra={"source": source.name, "path": path, "kind": kind, "error": message},
+        )
+        self.conn.execute(
+            "INSERT INTO scan_errors (scan_run_id, source_id, path, kind, message, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            (progress.scan_run_id, source.id, path, kind, message, utcnow()),
+        )
+
+    def _finish_run(self, progress: ScanProgress) -> None:
+        with self.conn:
+            self.conn.execute(
+                "UPDATE scan_runs SET finished_at = ?, status = ?, files_seen = ?, candidates = ?,"
+                " indexed = ?, skipped = ?, missing = ?, errors = ?, message = ? WHERE id = ?",
+                (
+                    progress.finished_at,
+                    progress.status,
+                    progress.files_seen,
+                    progress.candidates,
+                    progress.indexed,
+                    progress.skipped,
+                    progress.missing,
+                    progress.errors,
+                    progress.message,
+                    progress.scan_run_id,
+                ),
+            )
+
+    def _emit(self, progress: ScanProgress) -> None:
+        if self.on_progress is not None:
+            try:
+                self.on_progress(progress)
+            except Exception:
+                log.exception("progress callback failed")
+
+
+def _under_any(rel_path: str, dirs: list[str]) -> bool:
+    for d in dirs:
+        if d in ("", "."):
+            return True
+        if rel_path == d or rel_path.startswith(d + "/"):
+            return True
+    return False

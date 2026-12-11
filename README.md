@@ -9,7 +9,7 @@ footprints on an interactive globe. It is **strictly read-only** on scanned fold
 index and caches live in Orbis's own data directory.
 
 Supported missions: **PRISMA** (`.he5`, loose or inside `.zip`). New missions are added as
-reader plugins (see `docs/`).
+reader plugins in `backend/src/orbis/readers/` (one module + tests per mission).
 
 > Status: under development. See `docs/brief.md` for the full project brief.
 
@@ -34,6 +34,30 @@ npm run lint
 npm run build      # outputs frontend/dist
 npm run dev        # dev server on http://localhost:5173, proxies /api to :8000
 ```
+
+## Usage (CLI)
+
+```bash
+uv run orbis sources add PC "/Users/me/Data/PRISMA"          # macOS / local folder
+uv run orbis sources add NAS "\\\\NASCTO\\share\\PRISMA"          # Windows UNC path (no drive letter needed)
+uv run orbis scan                    # incremental scan of all enabled sources
+uv run orbis scan --source NAS       # one source only
+uv run orbis scenes                  # list indexed scenes
+uv run orbis duplicates              # scenes stored in more than one place
+uv run orbis errors                  # per-file error log
+uv run orbis sources list            # sources and reachability
+```
+
+Scanning is **read-only**: nothing is ever written inside a source folder. Unchanged files
+(same path, size, mtime) are skipped, so a re-scan takes well under a second. Removed files
+are marked missing; an unreachable source (NAS offline) keeps its scenes in the index.
+Compressed `.zip` products are extracted temporarily into Orbis's own cache directory and
+deleted right after reading, which needs free space roughly the size of one product.
+
+The index lives in the per-user data directory (`%LOCALAPPDATA%\\Orbis` on Windows,
+`~/Library/Application Support/Orbis` on macOS). Override it with `--data-dir` or the
+`ORBIS_DATA_DIR` environment variable. Sources can also be declared in `config.toml` in that
+directory (see `backend/src/orbis/config.py`).
 
 ## Repository layout
 

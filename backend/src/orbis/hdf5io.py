@@ -19,7 +19,7 @@ import shutil
 import tempfile
 import zipfile
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
 import h5py
@@ -75,16 +75,14 @@ def _open_from_zip(path: Path, cache_dir: Path | None) -> Iterator[h5py.File]:
             with _stream_member(zf, info) as h5:
                 yield h5
             return
-        try:
-            extracted = _extract_to_cache(zf, info, cache_dir)  # type: ignore[arg-type]
-            tmp_path = extracted.__enter__()
-        except (OSError, zipfile.BadZipFile, EOFError) as exc:
-            raise ContainerError(f"cannot extract zip member {info.filename}: {exc}") from exc
-        try:
-            with tmp_path.open("rb") as fh, h5py.File(fh, "r") as h5:
-                yield h5
-        finally:
-            extracted.__exit__(None, None, None)
+        assert cache_dir is not None  # guaranteed by _can_extract
+        with ExitStack() as stack:
+            try:
+                tmp_path = stack.enter_context(_extract_to_cache(zf, info, cache_dir))
+            except (OSError, zipfile.BadZipFile, EOFError) as exc:
+                raise ContainerError(f"cannot extract zip member {info.filename}: {exc}") from exc
+            fh = stack.enter_context(tmp_path.open("rb"))
+            yield stack.enter_context(h5py.File(fh, "r"))
 
 
 @contextmanager

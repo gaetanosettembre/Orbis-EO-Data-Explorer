@@ -1,0 +1,285 @@
+"""Persistence of sources, scenes and file locations (mission-agnostic)."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from orbis.config import Settings
+from orbis.db import utcnow
+from orbis.models import FileLocation, GeometrySource, IndexStatus, SceneRecord
+
+
+class StoreError(ValueError):
+    pass
+
+
+# -- sources -------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class Source:
+    id: int
+    name: str
+    root_path: str
+    enabled: bool
+    watch: bool
+    origin: str
+    reachable: bool | None
+    last_scan_at: str | None
+
+    @classmethod
+    def from_row(cls, row: sqlite3.Row) -> Source:
+        return cls(
+            id=row["id"],
+            name=row["name"],
+            root_path=row["root_path"],
+            enabled=bool(row["enabled"]),
+            watch=bool(row["watch"]),
+            origin=row["origin"],
+            reachable=None if row["reachable"] is None else bool(row["reachable"]),
+            last_scan_at=row["last_scan_at"],
+        )
+
+
+def _validate_source(name: str, root_path: str) -> tuple[str, str]:
+    name, root_path = name.strip(), root_path.strip()
+    if not name:
+        raise StoreError("source name must not be empty")
+    if not root_path:
+        raise StoreError("source path must not be empty")
+    path = Path(root_path).expanduser()
+    if not path.is_absolute() and not root_path.startswith(("\\\\", "//")):
+        raise StoreError(f"source path must be absolute: {root_path}")
+    return name, str(path)
+
+
+def add_source(
+    conn: sqlite3.Connection,
+    name: str,
+    root_path: str,
+    *,
+    watch: bool = False,
+    enabled: bool = True,
+    origin: str = "user",
+) -> Source:
+    name, root_path = _validate_source(name, root_path)
+    try:
+        with conn:
+            cur = conn.execute(
+                "INSERT INTO sources (name, root_path, watch, enabled, origin, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (name, root_path, int(watch), int(enabled), origin, utcnow()),
+            )
+    except sqlite3.IntegrityError as exc:
+        raise StoreError(f"a source named {name!r} already exists") from exc
+    return get_source(conn, cur.lastrowid)  # type: ignore[arg-type]
+
+
+def update_source(
+    conn: sqlite3.Connection,
+    source_id: int,
+    *,
+    name: str | None = None,
+    root_path: str | None = None,
+    watch: bool | None = None,
+    enabled: bool | None = None,
+) -> Source:
+    current = get_source(conn, source_id)
+    new_name, new_path = _validate_source(name or current.name, root_path or current.root_path)
+    try:
+        with conn:
+            conn.execute(
+                "UPDATE sources SET name = ?, root_path = ?, watch = ?, enabled = ? WHERE id = ?",
+                (
+                    new_name,
+                    new_path,
+                    int(current.watch if watch is None else watch),
+                    int(current.enabled if enabled is None else enabled),
+                    source_id,
+                ),
+            )
+    except sqlite3.IntegrityError as exc:
+        raise StoreError(f"a source named {new_name!r} already exists") from exc
+    return get_source(conn, source_id)
+
+
+def get_source(conn: sqlite3.Connection, source_id: int) -> Source:
+    row = conn.execute("SELECT * FROM sources WHERE id = ?", (source_id,)).fetchone()
+    if row is None:
+        raise StoreError(f"no source with id {source_id}")
+    return Source.from_row(row)
+
+
+def get_source_by_name(conn: sqlite3.Connection, name: str) -> Source:
+    row = conn.execute("SELECT * FROM sources WHERE name = ?", (name,)).fetchone()
+    if row is None:
+        raise StoreError(f"no source named {name!r}")
+    return Source.from_row(row)
+
+
+def list_sources(conn: sqlite3.Connection) -> list[Source]:
+    return [Source.from_row(r) for r in conn.execute("SELECT * FROM sources ORDER BY name")]
+
+
+def remove_source(conn: sqlite3.Connection, source_id: int) -> None:
+    """Remove a source and its locations from the index (never touches files)."""
+    get_source(conn, source_id)
+    with conn:
+        conn.execute("DELETE FROM sources WHERE id = ?", (source_id,))
+        delete_orphan_scenes(conn)
+
+
+def set_source_reachable(conn: sqlite3.Connection, source_id: int, reachable: bool) -> None:
+    conn.execute(
+        "UPDATE sources SET reachable = ?, last_checked_at = ? WHERE id = ?",
+        (int(reachable), utcnow(), source_id),
+    )
+
+
+def sync_config_sources(conn: sqlite3.Connection, settings: Settings) -> None:
+    """Upsert sources declared in config.toml (matched by name). Never deletes sources."""
+    for cfg in settings.sources:
+        row = conn.execute("SELECT id FROM sources WHERE name = ?", (cfg.name,)).fetchone()
+        if row is None:
+            add_source(
+                conn, cfg.name, cfg.path, watch=cfg.watch, enabled=cfg.enabled, origin="config"
+            )
+        else:
+            update_source(conn, row["id"], root_path=cfg.path, watch=cfg.watch, enabled=cfg.enabled)
+
+
+# -- scenes and locations ------------------------------------------------------------------
+
+_STATUS_RANK = {IndexStatus.ERROR: 0, IndexStatus.OK: 1}
+
+
+def metadata_quality(record: SceneRecord, status: IndexStatus) -> int:
+    """Higher is better: geometry quality first, then whether the light read succeeded."""
+    return GeometrySource(record.geometry_source).rank * 2 + _STATUS_RANK[status]
+
+
+def _iso(dt: Any) -> str | None:
+    return dt.isoformat() if dt is not None else None
+
+
+def upsert_scene(
+    conn: sqlite3.Connection, record: SceneRecord, reader: str, status: IndexStatus
+) -> int:
+    """Insert or update a scene. Existing metadata is only replaced by equal or better."""
+    quality = metadata_quality(record, status)
+    now = utcnow()
+    bbox = record.bbox or (None, None, None, None)
+    values = (
+        record.mission,
+        reader,
+        record.platform,
+        record.instrument,
+        record.product_level,
+        record.processing,
+        _iso(record.datetime_start),
+        _iso(record.datetime_end),
+        json.dumps(record.geometry) if record.geometry else None,
+        str(record.geometry_source),
+        *bbox,
+        record.cloud_cover,
+        json.dumps(record.properties, default=str, sort_keys=True),
+        quality,
+    )
+    row = conn.execute(
+        "SELECT id, quality FROM scenes WHERE product_id = ?", (record.product_id,)
+    ).fetchone()
+    if row is None:
+        cur = conn.execute(
+            "INSERT INTO scenes (mission, reader, platform, instrument, product_level, processing,"
+            " datetime_start, datetime_end, geometry, geometry_source, bbox_west, bbox_south,"
+            " bbox_east, bbox_north, cloud_cover, properties, quality, product_id, created_at,"
+            " updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (*values, record.product_id, now, now),
+        )
+        return int(cur.lastrowid)  # type: ignore[arg-type]
+    if quality >= row["quality"]:
+        conn.execute(
+            "UPDATE scenes SET mission = ?, reader = ?, platform = ?, instrument = ?,"
+            " product_level = ?, processing = ?, datetime_start = ?, datetime_end = ?,"
+            " geometry = ?, geometry_source = ?, bbox_west = ?, bbox_south = ?, bbox_east = ?,"
+            " bbox_north = ?, cloud_cover = ?, properties = ?, quality = ?, updated_at = ?"
+            " WHERE id = ?",
+            (*values, now, row["id"]),
+        )
+    return int(row["id"])
+
+
+def upsert_location(
+    conn: sqlite3.Connection,
+    scene_id: int,
+    loc: FileLocation,
+    status: IndexStatus,
+    message: str | None = None,
+) -> None:
+    now = utcnow()
+    conn.execute(
+        "INSERT INTO locations (scene_id, source_id, path, rel_path, container, size, mtime,"
+        " index_status, index_message, missing, first_seen_at, last_seen_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)"
+        " ON CONFLICT (source_id, rel_path) DO UPDATE SET scene_id = excluded.scene_id,"
+        " path = excluded.path, container = excluded.container, size = excluded.size,"
+        " mtime = excluded.mtime, index_status = excluded.index_status,"
+        " index_message = excluded.index_message, missing = 0,"
+        " last_seen_at = excluded.last_seen_at",
+        (
+            scene_id,
+            loc.source_id,
+            loc.path,
+            loc.rel_path,
+            str(loc.container),
+            loc.size,
+            loc.mtime,
+            str(status),
+            message,
+            now,
+            now,
+        ),
+    )
+
+
+def delete_orphan_scenes(conn: sqlite3.Connection) -> int:
+    cur = conn.execute(
+        "DELETE FROM scenes WHERE NOT EXISTS (SELECT 1 FROM locations l WHERE l.scene_id = scenes.id)"
+    )
+    return cur.rowcount
+
+
+# -- read helpers --------------------------------------------------------------------------
+
+
+def duplicate_groups(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    """Scenes with more than one location, flagging mixed container types (e.g. .he5 + .zip)."""
+    rows = conn.execute(
+        "SELECT s.id AS scene_id, s.product_id, l.path, l.container, l.missing, src.name AS source,"
+        " src.reachable FROM scenes s JOIN locations l ON l.scene_id = s.id"
+        " JOIN sources src ON src.id = l.source_id"
+        " WHERE s.id IN (SELECT scene_id FROM locations GROUP BY scene_id HAVING COUNT(*) > 1)"
+        " ORDER BY s.product_id, l.path"
+    ).fetchall()
+    groups: dict[int, dict[str, Any]] = {}
+    for r in rows:
+        g = groups.setdefault(
+            r["scene_id"],
+            {"scene_id": r["scene_id"], "product_id": r["product_id"], "locations": []},
+        )
+        g["locations"].append(
+            {
+                "path": r["path"],
+                "container": r["container"],
+                "source": r["source"],
+                "missing": bool(r["missing"]),
+                "reachable": bool(r["reachable"]) and not r["missing"],
+            }
+        )
+    for g in groups.values():
+        g["mixed_containers"] = len({loc["container"] for loc in g["locations"]}) > 1
+    return list(groups.values())
