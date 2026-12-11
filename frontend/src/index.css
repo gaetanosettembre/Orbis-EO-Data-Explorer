@@ -491,6 +491,23 @@ input[type='radio'] {
   inset: 0;
 }
 
+.map-offline {
+  position: absolute;
+  left: 50%;
+  bottom: 44px;
+  transform: translateX(-50%);
+  max-width: min(460px, calc(100% - 32px));
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(15, 26, 40, 0.92);
+  color: var(--ink-2);
+  font-size: var(--t-xs);
+  line-height: 1.45;
+  pointer-events: none;
+}
+
 .map-switches {
   position: absolute;
   top: 12px;

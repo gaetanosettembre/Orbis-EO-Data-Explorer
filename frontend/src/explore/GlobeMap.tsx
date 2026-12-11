@@ -38,6 +38,13 @@ const SATELLITE_ATTRIBUTION =
 const OSM_ATTRIBUTION =
   '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors'
 
+const NE_ATTRIBUTION =
+  '<a href="https://www.naturalearthdata.com" target="_blank" rel="noreferrer">Natural Earth</a>'
+// Shipped with the app (scripts/build_offline_basemap.py): land and borders stay visible
+// under the imagery when the tile servers cannot be reached.
+const OFFLINE_BASEMAP_URL = new URL('basemap/natural-earth-50m.geojson', document.baseURI).href
+const TILE_SOURCES = new Set(['satellite', 'osm'])
+
 const POINTS_MAXZOOM = 6.5
 
 const levelColor: ExpressionSpecification = [
@@ -68,6 +75,11 @@ const STYLE: StyleSpecification = {
   projection: { type: 'globe' },
   sky: { 'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 5, 1, 7, 0] },
   sources: {
+    offline: {
+      type: 'geojson',
+      data: OFFLINE_BASEMAP_URL,
+      attribution: NE_ATTRIBUTION,
+    },
     satellite: {
       type: 'raster',
       tiles: ['https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg'],
@@ -96,6 +108,20 @@ const STYLE: StyleSpecification = {
   },
   layers: [
     { id: 'background', type: 'background', paint: { 'background-color': '#0b1522' } },
+    {
+      id: 'offline-land',
+      type: 'fill',
+      source: 'offline',
+      filter: ['==', ['get', 'kind'], 'land'],
+      paint: { 'fill-color': '#1d3044' },
+    },
+    {
+      id: 'offline-borders',
+      type: 'line',
+      source: 'offline',
+      filter: ['==', ['get', 'kind'], 'border'],
+      paint: { 'line-color': '#3d5873', 'line-width': 0.75 },
+    },
     { id: 'satellite', type: 'raster', source: 'satellite' },
     {
       id: 'osm',
@@ -262,6 +288,7 @@ export function GlobeMap({ features, selected, hoveredId, clickPoint, onPointCli
   const markerRef = useRef<Marker | null>(null)
   const [basemap, setBasemap] = useState<Basemap>('satellite')
   const [projection, setProjection] = useState<Projection>('globe')
+  const [tilesFailing, setTilesFailing] = useState(false)
 
   useEffect(() => {
     onClickRef.current = onPointClick
@@ -315,6 +342,16 @@ export function GlobeMap({ features, selected, hoveredId, clickPoint, onPointCli
       }
       return out
     }
+
+    // Imagery tiles failing (no internet, blocked servers): say so instead of a blank globe.
+    map.on('error', (e) => {
+      // Tile errors carry the id of the failing source.
+      const sourceId = (e as { sourceId?: unknown }).sourceId
+      if (typeof sourceId === 'string' && TILE_SOURCES.has(sourceId)) setTilesFailing(true)
+    })
+    map.on('sourcedata', (e) => {
+      if (e.tile && TILE_SOURCES.has(e.sourceId)) setTilesFailing(false)
+    })
 
     map.on('load', () => {
       loaded.current = true
@@ -483,6 +520,12 @@ export function GlobeMap({ features, selected, hoveredId, clickPoint, onPointCli
           ))}
         </div>
       </div>
+      {tilesFailing && (
+        <p className="map-offline" role="status">
+          Map imagery could not be loaded, so only coastlines and borders are shown. Footprints,
+          filters and details work as usual.
+        </p>
+      )}
     </div>
   )
 }

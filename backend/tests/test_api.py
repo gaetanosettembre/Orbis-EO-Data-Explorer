@@ -425,6 +425,8 @@ def test_serves_built_frontend(tmp_path):
     app = create_app(Settings(data_dir=tmp_path / "appdata"), static_dir=static)
     with TestClient(app) as c:
         assert "<title>UI</title>" in c.get("/").text
+        big = c.get("/api/openapi.json", headers={"Accept-Encoding": "gzip"})
+        assert big.headers.get("content-encoding") == "gzip"
         assert c.get("/api/health").json()["status"] == "ok"
         assert c.get("/api/nope").status_code == 404
 

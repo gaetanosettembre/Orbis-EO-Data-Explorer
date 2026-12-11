@@ -8,6 +8,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -63,6 +64,8 @@ def create_app(settings: Settings | None = None, static_dir: Path | None = STATI
         lifespan=lifespan,
     )
     app.state.settings = settings
+    # Compresses the UI bundle and the offline basemap; also large scene lists over the LAN.
+    app.add_middleware(GZipMiddleware, minimum_size=1024)
     app.include_router(router)
     if static_dir is not None and (static_dir / "index.html").is_file():
         # Registered after the API router, so /api/* never falls through to the UI.
