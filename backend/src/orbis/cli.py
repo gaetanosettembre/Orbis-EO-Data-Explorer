@@ -3,8 +3,13 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sqlite3
 import sys
+import threading
+import time
+import urllib.request
+import webbrowser
 from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
@@ -56,6 +61,11 @@ def build_parser() -> argparse.ArgumentParser:
     serve = sub.add_parser("serve", help="run the web app")
     serve.add_argument("--host")
     serve.add_argument("--port", type=int)
+    serve.add_argument(
+        "--open",
+        action="store_true",
+        help="open the browser once the server is ready (or right away if it already runs)",
+    )
     return parser
 
 
@@ -171,13 +181,38 @@ def cmd_serve(settings: Settings, args: argparse.Namespace) -> int:
             "without authentication (read-only, but they can see paths, add sources and scan).",
             file=sys.stderr,
         )
-    print(f"{APP_NAME} on http://{_display_host(settings.host)}:{settings.port}  (Ctrl+C to stop)")
+    url = f"http://{_display_host(settings.host)}:{settings.port}"
+    if args.open:
+        if _is_running(url):
+            print(f"{APP_NAME} is already running at {url}; opening it.")
+            webbrowser.open(url)
+            return 0
+        threading.Thread(target=_open_when_ready, args=(url,), daemon=True).start()
+    print(f"{APP_NAME} on {url}  (Ctrl+C to stop)")
     uvicorn.run(create_app(settings), host=settings.host, port=settings.port, log_config=None)
     return 0
 
 
 def _display_host(host: str) -> str:
     return "127.0.0.1" if host in ("0.0.0.0", "::") else host
+
+
+def _is_running(url: str) -> bool:
+    """True when an Orbis server already answers at url."""
+    try:
+        with urllib.request.urlopen(f"{url}/api/health", timeout=1) as resp:
+            return json.load(resp).get("app") == APP_NAME
+    except (OSError, ValueError):
+        return False
+
+
+def _open_when_ready(url: str, timeout: float = 30.0) -> None:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if _is_running(url):
+            webbrowser.open(url)
+            return
+        time.sleep(0.3)
 
 
 COMMANDS = {

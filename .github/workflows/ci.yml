@@ -43,3 +43,16 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run build
+      # The launchers: uv, the UI freshness check, then `orbis serve --open --help`.
+      - uses: astral-sh/setup-uv@v10
+        with:
+          python-version: "3.12"
+      - name: start.bat
+        if: runner.os == 'Windows'
+        working-directory: .
+        shell: cmd
+        run: start.bat --help < NUL
+      - name: start.command
+        if: runner.os == 'macOS'
+        working-directory: .
+        run: ./start.command --help < /dev/null

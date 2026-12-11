@@ -141,3 +141,14 @@ def test_cli_end_to_end(tmp_path, capsys):
 def test_cli_scan_without_sources(tmp_path, capsys):
     assert main(["--data-dir", str(tmp_path), "--log-level", "WARNING", "scan"]) == 1
     assert "No sources configured" in capsys.readouterr().out
+
+
+def test_serve_open_reuses_a_running_server(tmp_path, monkeypatch, capsys):
+    import orbis.cli as cli
+
+    opened: list[str] = []
+    monkeypatch.setattr(cli, "_is_running", lambda url: True)
+    monkeypatch.setattr(cli.webbrowser, "open", opened.append)
+    assert main(["--data-dir", str(tmp_path), "serve", "--port", "8123", "--open"]) == 0
+    assert opened == ["http://127.0.0.1:8123"]
+    assert "already running" in capsys.readouterr().out
