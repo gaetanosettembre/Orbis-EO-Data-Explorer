@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
@@ -10,6 +11,9 @@ export default defineConfig({
     outDir: '../backend/src/orbis/static',
     emptyOutDir: true,
     chunkSizeWarningLimit: 1600, // MapLibre alone is ~1 MB
+  },
+  test: {
+    include: ['src/**/*.test.ts'], // e2e/ belongs to Playwright
   },
   server: {
     proxy: {

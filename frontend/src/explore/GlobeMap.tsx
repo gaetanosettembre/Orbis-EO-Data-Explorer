@@ -17,6 +17,7 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import { useEffect, useRef, useState } from 'react'
 
 import { formatDate } from '../lib/format'
+import { imageCorners } from '../lib/geo'
 import { DASHED_LEVELS, KNOWN_LEVELS, LEVEL_HUES, levelStyle } from '../lib/levels'
 import type { SceneFeature } from '../lib/types'
 
@@ -285,20 +286,6 @@ function tooltipContent(features: SceneFeature['properties'][]): HTMLElement {
     root.append(more)
   }
   return root
-}
-
-/** Corners as MapLibre wants them, unwrapped so an image across 180° does not flip. */
-function imageCorners(
-  corners: [number, number][],
-): [[number, number], [number, number], [number, number], [number, number]] {
-  const [lon0] = corners[0]
-  const out = corners.map(([lon, lat]): [number, number] => {
-    let l = lon
-    while (l - lon0 > 180) l -= 360
-    while (l - lon0 < -180) l += 360
-    return [l, lat]
-  })
-  return [out[0], out[1], out[2], out[3]]
 }
 
 export function GlobeMap({

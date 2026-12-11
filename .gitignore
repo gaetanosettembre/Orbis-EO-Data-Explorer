@@ -25,3 +25,7 @@ backend/src/orbis/static/
 *.tiff
 local-data/
 inspect-output/
+
+# Playwright
+frontend/test-results/
+frontend/playwright-report/
