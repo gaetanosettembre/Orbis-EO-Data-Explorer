@@ -7,6 +7,8 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Any
 
+import numpy as np
+
 
 class GeometrySource(StrEnum):
     """How a scene's geometry was obtained, from best to worst."""
@@ -48,6 +50,19 @@ class FilenameInfo:
     extra: dict[str, Any] = field(default_factory=dict)
 
 
+Corner = tuple[float, float]  # (lon, lat)
+
+
+@dataclass(slots=True)
+class Quicklook:
+    """An RGB preview a reader produced during its light read."""
+
+    rgb: np.ndarray  # (rows, cols, 3) uint8; row 0 is the first image line
+    alpha: np.ndarray | None = None  # (rows, cols) bool, True where the image has data
+    #: Map position of the image's top-left, top-right, bottom-right, bottom-left corners.
+    corners: tuple[Corner, Corner, Corner, Corner] | None = None
+
+
 @dataclass(slots=True)
 class SceneRecord:
     """One scene (product) as produced by a reader's light read."""
@@ -65,6 +80,7 @@ class SceneRecord:
     geometry_source: GeometrySource = GeometrySource.NONE
     cloud_cover: float | None = None
     properties: dict[str, Any] = field(default_factory=dict)
+    quicklook: Quicklook | None = None  # only when ReadContext.quicklook was set
 
     @classmethod
     def from_filename(cls, info: FilenameInfo, **kwargs: Any) -> SceneRecord:

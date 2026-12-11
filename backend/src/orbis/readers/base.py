@@ -14,6 +14,8 @@ class ReadContext:
     """Resources a reader may use. ``cache_dir`` is the only place it may write to."""
 
     cache_dir: Path | None = None
+    #: Also build ``SceneRecord.quicklook`` (only readers with ``provides_quicklook``).
+    quicklook: bool = False
 
 
 class ReaderError(Exception):
@@ -31,6 +33,8 @@ class MissionReader(Protocol):
     name: ClassVar[str]
     #: Display name of the mission, e.g. "PRISMA".
     mission: ClassVar[str]
+    #: Whether ``read_metadata`` can fill ``SceneRecord.quicklook`` when asked to.
+    provides_quicklook: ClassVar[bool]
 
     def can_handle(self, path: Path) -> bool:
         """Fast check based on the filename/extension only (no I/O)."""
@@ -41,5 +45,9 @@ class MissionReader(Protocol):
         ...
 
     def read_metadata(self, path: Path, ctx: ReadContext) -> SceneRecord:
-        """Light read: headers, attributes and geolocation only. Raises ``ReaderError``."""
+        """Light read: headers, attributes and geolocation only. Raises ``ReaderError``.
+
+        With ``ctx.quicklook``, also build ``record.quicklook``; a quicklook that fails is
+        logged and left out, never a reason to fail the whole read.
+        """
         ...

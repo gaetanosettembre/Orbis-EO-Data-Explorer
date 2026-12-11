@@ -85,7 +85,12 @@ def _print_progress(p: ScanProgress) -> None:
 
 def cmd_scan(settings: Settings, args: argparse.Namespace) -> int:
     conn = _open(settings)
-    scanner = Scanner(conn, cache_dir=settings.cache_dir, on_progress=_print_progress)
+    scanner = Scanner(
+        conn,
+        cache_dir=settings.cache_dir,
+        on_progress=_print_progress,
+        quicklook_dir=settings.quicklook_dir,
+    )
     if args.source:
         results = [scanner.scan_source(get_source_by_name(conn, args.source))]
     else:

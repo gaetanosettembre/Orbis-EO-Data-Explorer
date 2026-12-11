@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -248,6 +249,28 @@ def upsert_location(
             now,
         ),
     )
+
+
+def set_quicklook(
+    conn: sqlite3.Connection,
+    scene_id: int,
+    file_name: str | None,
+    corners: Sequence[tuple[float, float]] | None = None,
+) -> None:
+    """Record a scene's quicklook; ``None`` marks it as attempted without replacing one."""
+    if file_name is None:
+        conn.execute(
+            "UPDATE scenes SET quicklook = '' WHERE id = ? AND quicklook IS NULL", (scene_id,)
+        )
+        return
+    conn.execute(
+        "UPDATE scenes SET quicklook = ?, quicklook_corners = ? WHERE id = ?",
+        (file_name, json.dumps([list(c) for c in corners]) if corners else None, scene_id),
+    )
+
+
+def referenced_quicklooks(conn: sqlite3.Connection) -> set[str]:
+    return {r[0] for r in conn.execute("SELECT quicklook FROM scenes WHERE quicklook IS NOT NULL")}
 
 
 def delete_orphan_scenes(conn: sqlite3.Connection) -> int:

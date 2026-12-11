@@ -17,6 +17,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import asdict, dataclass, field
 from pathlib import Path, PurePosixPath
 
+from orbis import quicklook
 from orbis.db import utcnow
 from orbis.models import ContainerType, FileLocation, IndexStatus, SceneRecord
 from orbis.readers import ReadContext, ReaderError, reader_for
@@ -25,6 +26,8 @@ from orbis.store import (
     Source,
     get_source,
     list_sources,
+    referenced_quicklooks,
+    set_quicklook,
     set_source_reachable,
     upsert_location,
     upsert_scene,
@@ -90,9 +93,12 @@ class Scanner:
         cache_dir: Path | None = None,
         on_progress: ProgressCallback | None = None,
         cancel: threading.Event | None = None,
+        quicklook_dir: Path | None = None,
     ) -> None:
         self.conn = conn
-        self.ctx = ReadContext(cache_dir=cache_dir)
+        #: Where quicklook PNGs go; None turns quicklooks off.
+        self.quicklook_dir = quicklook_dir
+        self.ctx = ReadContext(cache_dir=cache_dir, quicklook=quicklook_dir is not None)
         self.on_progress = on_progress
         self.cancel = cancel or threading.Event()
 
@@ -143,12 +149,19 @@ class Scanner:
 
     def _scan_reachable(self, source: Source, root: Path, progress: ScanProgress) -> None:
         known = {
-            r["rel_path"]: (r["id"], r["size"], r["mtime"], r["index_status"])
+            r["rel_path"]: (r["id"], r["size"], r["mtime"], r["index_status"], r["scene_id"])
             for r in self.conn.execute(
-                "SELECT id, rel_path, size, mtime, index_status FROM locations WHERE source_id = ?",
+                "SELECT id, rel_path, size, mtime, index_status, scene_id FROM locations"
+                " WHERE source_id = ?",
                 (source.id,),
             )
         }
+        # Scenes indexed before quicklooks existed: their unchanged files are read once more.
+        needs_quicklook: set[int] = set()
+        if self.quicklook_dir is not None:
+            needs_quicklook = {
+                r[0] for r in self.conn.execute("SELECT id FROM scenes WHERE quicklook IS NULL")
+            }
         seen_unchanged: list[int] = []
         seen_paths: set[str] = set()
         failed_dirs: list[str] = []
@@ -161,13 +174,21 @@ class Scanner:
                 break
             seen_paths.add(cand.rel_path)
             prev = known.get(cand.rel_path)
-            if prev is not None and prev[1] == cand.size and prev[2] == cand.mtime:
+            unchanged = prev is not None and prev[1] == cand.size and prev[2] == cand.mtime
+            backfill = (
+                unchanged
+                and prev[4] in needs_quicklook
+                and prev[3] == IndexStatus.OK
+                and cand.reader.provides_quicklook
+            )
+            if unchanged and not backfill:
                 seen_unchanged.append(prev[0])
                 progress.skipped += 1
             else:
                 progress.current_path = str(cand.path)
                 self._emit(progress)
-                self._index_file(source, cand, progress)
+                scene_id = self._index_file(source, cand, progress)
+                needs_quicklook.discard(scene_id)
                 pending += 1
                 if pending >= COMMIT_EVERY:
                     self.conn.commit()
@@ -204,6 +225,16 @@ class Scanner:
             )
             progress.status = "done"
         self.conn.commit()
+        self._prune_quicklooks()
+
+    def _prune_quicklooks(self) -> None:
+        """Delete quicklook files no scene refers to any more (e.g. after a removed source)."""
+        if self.quicklook_dir is None or not self.quicklook_dir.is_dir():
+            return
+        keep = referenced_quicklooks(self.conn)
+        for f in self.quicklook_dir.glob("*.png"):
+            if f.name not in keep:
+                f.unlink(missing_ok=True)
 
     def _walk(
         self, root: Path, source: Source, progress: ScanProgress, failed_dirs: list[str]
@@ -248,7 +279,7 @@ class Scanner:
                 )
             stack.extend(reversed(subdirs))
 
-    def _index_file(self, source: Source, cand: _Candidate, progress: ScanProgress) -> None:
+    def _index_file(self, source: Source, cand: _Candidate, progress: ScanProgress) -> int:
         reader = cand.reader
         status = IndexStatus.OK
         message: str | None = None
@@ -280,6 +311,8 @@ class Scanner:
             status,
             message,
         )
+        if self.quicklook_dir is not None and reader.provides_quicklook:
+            self._store_quicklook(scene_id, record)
         progress.indexed += 1
         log.debug(
             "indexed",
@@ -290,6 +323,22 @@ class Scanner:
                 "geometry": str(record.geometry_source),
                 "seconds": round(time.perf_counter() - started, 3),
             },
+        )
+        return scene_id
+
+    def _store_quicklook(self, scene_id: int, record: SceneRecord) -> None:
+        assert self.quicklook_dir is not None
+        name = None
+        if record.quicklook is not None:
+            try:
+                name = quicklook.save(record.quicklook, self.quicklook_dir, record.product_id)
+            except (OSError, ValueError) as exc:
+                log.warning(
+                    "quicklook not saved",
+                    extra={"product_id": record.product_id, "error": str(exc)},
+                )
+        set_quicklook(
+            self.conn, scene_id, name, record.quicklook.corners if record.quicklook else None
         )
 
     def _record_error(

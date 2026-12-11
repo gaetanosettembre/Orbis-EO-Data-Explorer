@@ -214,11 +214,20 @@ def scene_detail(conn: sqlite3.Connection, scene_id: int) -> dict[str, Any] | No
         "bbox": _bbox(row),
         "properties": json.loads(row["properties"] or "{}"),
         "updated_at": row["updated_at"],
+        "quicklook_url": f"/api/scenes/{row['id']}/quicklook" if row["quicklook"] else None,
+        "quicklook_corners": json.loads(row["quicklook_corners"])
+        if row["quicklook"] and row["quicklook_corners"]
+        else None,
         "locations": locations,
         "duplicate": len(locations) > 1,
         "mixed_containers": len({loc["container"] for loc in locations}) > 1,
         "reachable": any(loc["reachable"] for loc in locations),
     }
+
+
+def quicklook_file(conn: sqlite3.Connection, scene_id: int) -> str | None:
+    row = conn.execute("SELECT quicklook FROM scenes WHERE id = ?", (scene_id,)).fetchone()
+    return row["quicklook"] if row is not None and row["quicklook"] else None
 
 
 def facets(conn: sqlite3.Connection) -> dict[str, Any]:

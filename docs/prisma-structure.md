@@ -60,3 +60,21 @@ Under `HDFEOS/SWATHS/<swath>/Geolocation Fields/`:
 - L2B products (assumed to follow the L2C layout: `Latitude`/`Longitude` in an `_HCO` swath;
   the reader searches generically and falls back to corner attributes).
 - Products delivered inside `.zip` archives (tested with zips built locally from real files).
+
+## VNIR cube and wavelengths (used for quicklooks)
+
+Verified on the same L1, L2C and L2D files:
+
+- `HDFEOS/SWATHS/PRS_<level>_HCO/Data Fields/VNIR_Cube`, `uint16`, shape
+  `(rows, 66, cols)` (band-interleaved by line), on the same grid as the swath's
+  geolocation fields: L1 and L2C 1000 × 66 × 1000, L2D 1180 × 66 × 1188. L1 stores it as one
+  gzip chunk (the whole cube is decompressed on read, about 1 s); L2C/L2D are contiguous.
+- Root attribute `List_Cw_Vnir` (66 floats) gives each band's centre wavelength **in cube
+  order, from long to short**: the first three entries are unused (`0`, with
+  `List_Cw_Vnir_Flags` = 0), then about 977 nm down to 407 nm.
+- Counting the 63 usable bands from the blue end, bands 11 / 21 / 31 are 482.5 / 559.0 /
+  646.0 nm. Orbis picks the usable bands closest to 650 / 560 / 480 nm from
+  `List_Cw_Vnir`, which gives exactly these, instead of hard-coding cube positions.
+- No-data pixels are 0. The image's row 0 / column 0 matches `Latitude[0, 0]`, so the four
+  grid corners place the quicklook on the map; L1 and L2C are in sensor geometry (rotated),
+  L2D is north-up.

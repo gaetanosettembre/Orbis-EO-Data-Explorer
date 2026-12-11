@@ -149,6 +149,11 @@ class SceneDetail(BaseModel):
     bbox: list[float] | None
     properties: dict[str, Any]
     updated_at: str
+    quicklook_url: str | None = Field(description="RGB preview (PNG), when one exists")
+    quicklook_corners: list[list[float]] | None = Field(
+        description="[lon, lat] of the preview's top-left, top-right, bottom-right and "
+        "bottom-left corners, to place it on a map"
+    )
     locations: list[LocationOut]
     duplicate: bool
     mixed_containers: bool

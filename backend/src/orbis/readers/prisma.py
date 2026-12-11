@@ -17,7 +17,8 @@ import numpy as np
 
 from orbis.geometry import GeometryError, bbox_of, footprint_from_grid, polygon_from_corners
 from orbis.hdf5io import ContainerError, open_hdf5, scalar_attr
-from orbis.models import FilenameInfo, GeometrySource, SceneRecord
+from orbis.models import FilenameInfo, GeometrySource, Quicklook, SceneRecord
+from orbis.quicklook import rgb_from_bands
 from orbis.readers.base import ReadContext, ReaderError
 from orbis.readers.registry import register
 
@@ -90,6 +91,12 @@ PROPERTY_ATTRS = (
 )
 CORNERS = ("UL", "UR", "LR", "LL")
 
+# True-colour quicklook: the VNIR bands closest to these wavelengths (nm), chosen from the
+# file's own List_Cw_Vnir. PRISMA stores VNIR bands from long to short wavelength, with a
+# few unused (zero) entries first, so band positions are never hard-coded.
+RGB_TARGET_NM = (650.0, 560.0, 480.0)
+MAX_BAND_DISTANCE_NM = 25.0
+
 
 def _parse_ts(value: str) -> datetime:
     return datetime.strptime(value, "%Y%m%d%H%M%S").replace(tzinfo=UTC)
@@ -119,6 +126,7 @@ def _as_float(value: object) -> float | None:
 class PrismaReader:
     name: ClassVar[str] = "prisma"
     mission: ClassVar[str] = "PRISMA"
+    provides_quicklook: ClassVar[bool] = True
 
     def can_handle(self, path: Path) -> bool:
         if path.suffix.lower() not in EXTENSIONS:
@@ -150,7 +158,9 @@ class PrismaReader:
         try:
             with open_hdf5(path, ctx.cache_dir) as h5:
                 self._read_attributes(h5, record)
-                self._read_geometry(h5, record)
+                grid = self._read_geometry(h5, record)
+                if ctx.quicklook and grid is not None:
+                    record.quicklook = self._quicklook(h5, record, *grid)
         except (ContainerError, OSError, KeyError, ValueError, RuntimeError) as exc:
             raise ReaderError(f"{type(exc).__name__}: {exc}") from exc
         return record
@@ -205,14 +215,25 @@ class PrismaReader:
 
     # -- geometry -----------------------------------------------------------------------
 
-    def _read_geometry(self, h5: h5py.File, record: SceneRecord) -> None:
+    def _read_geometry(
+        self, h5: h5py.File, record: SceneRecord
+    ) -> tuple[h5py.Dataset, tuple[tuple[float, float], ...]] | None:
+        """Fill the footprint; returns the grid's dataset and its corners, if one was used."""
+        used: tuple[h5py.Dataset, tuple[tuple[float, float], ...]] | None = None
         try:
             grid = self._find_geolocation(h5)
             if grid is not None:
                 lat_ds, lon_ds, label = grid
-                record.geometry = footprint_from_grid(_edges(lat_ds), _edges(lon_ds))
+                lat_e, lon_e = _edges(lat_ds), _edges(lon_ds)
+                record.geometry = footprint_from_grid(lat_e, lon_e)
                 record.geometry_source = GeometrySource.FOOTPRINT
                 record.properties["prisma:geolocation_grid"] = label
+                # (lon, lat) of grid[0, 0], grid[0, -1], grid[-1, -1], grid[-1, 0]
+                corners = tuple(
+                    (float(lon_e[i][j]), float(lat_e[i][j]))
+                    for i, j in ((0, 0), (0, -1), (2, -1), (2, 0))
+                )
+                used = (lat_ds, corners)
         except (GeometryError, ValueError, OSError) as exc:
             log.warning(
                 "footprint from geolocation grid failed, trying corners",
@@ -241,6 +262,59 @@ class PrismaReader:
             record.bbox = bbox_of(record.geometry)
         else:
             record.geometry_source = GeometrySource.NONE
+            used = None
+        return used
+
+    # -- quicklook ----------------------------------------------------------------------
+
+    def _quicklook(
+        self,
+        h5: h5py.File,
+        record: SceneRecord,
+        lat_ds: h5py.Dataset,
+        corners: tuple[tuple[float, float], ...],
+    ) -> Quicklook | None:
+        """True-colour RGB from the VNIR cube of the swath whose grid gave the footprint."""
+        try:
+            bands = _rgb_band_indices(h5)
+            if bands is None:
+                log.info(
+                    "no quicklook: VNIR wavelengths unusable",
+                    extra={"product_id": record.product_id},
+                )
+                return None
+            cube = lat_ds.parent.parent.get("Data Fields/VNIR_Cube")
+            rows, cols = lat_ds.shape
+            if (
+                not isinstance(cube, h5py.Dataset)
+                or cube.ndim != 3
+                or (cube.shape[0], cube.shape[2]) != (rows, cols)
+                or max(bands) >= cube.shape[1]
+            ):
+                log.info(
+                    "no quicklook: VNIR cube missing or not on the grid",
+                    extra={"product_id": record.product_id},
+                )
+                return None
+            order = sorted(set(bands))
+            data = cube[:, order, :]  # (rows, n, cols): one read, one decompression
+            red, green, blue = (data[:, order.index(b), :] for b in bands)
+            valid = (red > 0) & (green > 0) & (blue > 0)
+            if not valid.any():
+                return None
+            record.properties["prisma:quicklook_bands_nm"] = [
+                round(float(w), 1) for w in _vnir_wavelengths(h5)[list(bands)]
+            ]
+            return Quicklook(
+                rgb=rgb_from_bands(red, green, blue, valid),
+                alpha=valid,
+                corners=corners,  # type: ignore[arg-type]
+            )
+        except (OSError, KeyError, ValueError, RuntimeError, MemoryError) as exc:
+            log.warning(
+                "quicklook failed", extra={"product_id": record.product_id, "error": str(exc)}
+            )
+            return None
 
     @staticmethod
     def _find_geolocation(h5: h5py.File) -> tuple[h5py.Dataset, h5py.Dataset, str] | None:
@@ -267,6 +341,32 @@ class PrismaReader:
                 ):
                     return lat, lon, f"{swath}/{lat_name}"
         return None
+
+
+def _vnir_wavelengths(h5: h5py.File) -> np.ndarray:
+    return np.asarray(h5.attrs["List_Cw_Vnir"], dtype="float64").ravel()
+
+
+def _rgb_band_indices(h5: h5py.File) -> tuple[int, int, int] | None:
+    """Cube band positions closest to RGB_TARGET_NM, skipping unused (flag 0 / 0 nm) bands."""
+    if "List_Cw_Vnir" not in h5.attrs:
+        return None
+    cw = _vnir_wavelengths(h5)
+    usable = np.isfinite(cw) & (cw > 0)
+    if "List_Cw_Vnir_Flags" in h5.attrs:
+        flags = np.asarray(h5.attrs["List_Cw_Vnir_Flags"]).ravel()
+        if flags.shape == cw.shape:
+            usable &= flags != 0
+    if not usable.any():
+        return None
+    picked = []
+    for target in RGB_TARGET_NM:
+        dist = np.where(usable, np.abs(cw - target), np.inf)
+        i = int(np.argmin(dist))
+        if dist[i] > MAX_BAND_DISTANCE_NM:
+            return None
+        picked.append(i)
+    return picked[0], picked[1], picked[2]
 
 
 def _edges(ds: h5py.Dataset) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:

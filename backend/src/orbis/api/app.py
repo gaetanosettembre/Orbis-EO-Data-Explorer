@@ -44,7 +44,7 @@ def create_app(settings: Settings | None = None, static_dir: Path | None = STATI
             sync_config_sources(conn, settings)
         finally:
             conn.close()
-        app.state.scans = ScanManager(settings.db_path, settings.cache_dir)
+        app.state.scans = ScanManager(settings.db_path, settings.cache_dir, settings.quicklook_dir)
         app.state.watcher = Watcher(app.state.scans, settings.watch_interval_minutes)
         app.state.watcher.start()
         log.info("started", extra={"data_dir": str(settings.data_dir), "host": settings.host})

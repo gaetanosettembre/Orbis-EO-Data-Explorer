@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response, status
+from fastapi.responses import FileResponse
 
 from orbis import __version__, queries
 from orbis.api.deps import Conn, Filters, Scans, client_is_local, is_loopback
@@ -216,6 +217,22 @@ def scene_detail(scene_id: int, conn: Conn) -> dict:
     if detail is None:
         raise HTTPException(404, f"no scene with id {scene_id}")
     return detail
+
+
+@router.get(
+    "/scenes/{scene_id}/quicklook",
+    response_class=FileResponse,
+    responses={**NOT_FOUND, 200: {"content": {"image/png": {}}}},
+    tags=["scenes"],
+)
+def scene_quicklook(scene_id: int, request: Request, conn: Conn) -> FileResponse:
+    """The scene's RGB preview, from the app's data directory."""
+    name = queries.quicklook_file(conn, scene_id)
+    folder: Path = request.app.state.settings.quicklook_dir
+    path = folder / name if name else None
+    if path is None or path.parent != folder or not path.is_file():
+        raise HTTPException(404, f"no quicklook for scene {scene_id}")
+    return FileResponse(path, media_type="image/png", headers={"Cache-Control": "no-cache"})
 
 
 @router.get("/duplicates", response_model=list[DuplicateGroup], tags=["scenes"])

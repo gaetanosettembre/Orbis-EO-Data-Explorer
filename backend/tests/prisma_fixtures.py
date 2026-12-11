@@ -12,6 +12,28 @@ import h5py
 import numpy as np
 
 # Swath / geolocation dataset names per level, as found in real products.
+# VNIR wavelengths as stored in real products: 3 unused (0 nm, flag 0) entries, then
+# 63 bands from ~977 nm down to ~407 nm (see docs/prisma-structure.md).
+VNIR_CW = np.concatenate([np.zeros(3), np.linspace(977.4, 407.0, 63)]).astype("float32")
+VNIR_FLAGS = np.concatenate([np.zeros(3), np.ones(63)]).astype("int8")
+
+
+def band_index(nm: float) -> int:
+    """Cube position of the usable band closest to a wavelength."""
+    d = np.where(VNIR_FLAGS == 1, np.abs(VNIR_CW - nm), np.inf)
+    return int(np.argmin(d))
+
+
+def vnir_cube(rows: int, cols: int) -> np.ndarray:
+    """(rows, 66, cols) uint16 cube: band b holds 100 * b plus a ramp across columns, so
+    every band is distinguishable; a 2-pixel border of zeros acts as no-data."""
+    b = np.arange(VNIR_CW.size, dtype="uint16")[None, :, None] * 100
+    ramp = np.linspace(1, 50, cols).astype("uint16")[None, None, :]
+    cube = np.broadcast_to(b + ramp, (rows, VNIR_CW.size, cols)).copy()
+    cube[:2], cube[-2:], cube[:, :, :2], cube[:, :, -2:] = 0, 0, 0, 0
+    return cube
+
+
 LAYOUT = {
     "L1": ("PRS_L1_HCO", "Latitude_VNIR", "Longitude_VNIR", "float32", True),
     "L2B": ("PRS_L2B_HCO", "Latitude", "Longitude", "float64", False),
@@ -52,6 +74,8 @@ def write_prisma_he5(
     processing_level_attr: str | None = None,
     start_iso: str = "2021-01-07T16:03:09.159999",
     stop_iso: str = "2021-01-07T16:03:13.465690",
+    with_cube: bool = True,
+    with_wavelengths: bool = True,
 ) -> Path:
     swath, lat_name, lon_name, dtype, chunked = LAYOUT[level]
     lat, lon = grid if grid is not None else swath_grid(*center)
@@ -72,7 +96,9 @@ def write_prisma_he5(
         a["Image_ID"] = np.int32(16926)
         a["Sun_azimuth_angle"] = np.float32(154.18)
         a["Sun_zenith_angle"] = np.float32(48.45)
-        a["List_Cw_Vnir"] = np.linspace(400, 1000, 66, dtype="float32")  # array attr: ignored
+        if with_wavelengths:
+            a["List_Cw_Vnir"] = VNIR_CW
+            a["List_Cw_Vnir_Flags"] = VNIR_FLAGS
         if l1_cc_pct is not None:
             a["L1_Quality_CCPerc"] = np.float32(l1_cc_pct)
         if cloudy_pct is not None and level != "L1":
@@ -93,7 +119,9 @@ def write_prisma_he5(
         f.create_group("HDFEOS INFORMATION").attrs["HDFEOSVersion"] = "HDFEOS_5.1.15"
         sw = f.create_group(f"HDFEOS/SWATHS/{swath}")
         data = sw.create_group("Data Fields")
-        data.create_dataset("VNIR_Cube", data=np.zeros((lat.shape[0], 3, lat.shape[1]), "uint16"))
+        if with_cube:
+            kw = {"chunks": True, "compression": "gzip"} if chunked else {}
+            data.create_dataset("VNIR_Cube", data=vnir_cube(*lat.shape), **kw)
         if with_geolocation:
             geo = sw.create_group("Geolocation Fields")
             kw = {"chunks": lat.shape, "compression": "gzip"} if chunked else {}

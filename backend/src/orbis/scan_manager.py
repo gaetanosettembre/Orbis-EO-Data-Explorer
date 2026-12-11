@@ -17,9 +17,10 @@ log = logging.getLogger(__name__)
 
 
 class ScanManager:
-    def __init__(self, db_path: Path, cache_dir: Path) -> None:
+    def __init__(self, db_path: Path, cache_dir: Path, quicklook_dir: Path | None = None) -> None:
         self.db_path = db_path
         self.cache_dir = cache_dir
+        self.quicklook_dir = quicklook_dir
         self._lock = threading.Lock()
         self._queue: deque[int] = deque()
         self._current: ScanProgress | None = None
@@ -89,7 +90,11 @@ class ScanManager:
         conn = connect(self.db_path, run_migrations=False)
         try:
             scanner = Scanner(
-                conn, cache_dir=self.cache_dir, on_progress=self._on_progress, cancel=self._cancel
+                conn,
+                cache_dir=self.cache_dir,
+                on_progress=self._on_progress,
+                cancel=self._cancel,
+                quicklook_dir=self.quicklook_dir,
             )
             while True:
                 with self._lock:

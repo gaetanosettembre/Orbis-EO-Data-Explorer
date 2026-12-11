@@ -64,6 +64,10 @@ class Settings:
         return self.data_dir / "cache"
 
     @property
+    def quicklook_dir(self) -> Path:
+        return self.data_dir / "quicklooks"
+
+    @property
     def log_dir(self) -> Path:
         return self.data_dir / "logs"
 
