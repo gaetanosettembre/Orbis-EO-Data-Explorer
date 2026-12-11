@@ -31,8 +31,8 @@ uv run ruff check && uv run ruff format --check
 cd frontend
 npm install
 npm run lint
-npm run build      # outputs frontend/dist
-npm run dev        # dev server on http://localhost:5173, proxies /api to :8000
+npm run build      # builds the UI into backend/src/orbis/static (served by `orbis serve`)
+npm run dev        # dev server on http://localhost:5173 with hot reload, proxies /api to :8000
 ```
 
 ## Usage (CLI)
@@ -59,12 +59,31 @@ The index lives in the per-user data directory (`%LOCALAPPDATA%\\Orbis` on Windo
 `ORBIS_DATA_DIR` environment variable. Sources can also be declared in `config.toml` in that
 directory (see `backend/src/orbis/config.py`).
 
-## Web server and API
+## Web interface
+
+Build the frontend once (`npm run build` in `frontend/`), then run a single process:
 
 ```bash
-uv run orbis serve                   # http://127.0.0.1:8000, API docs at /api/docs
+uv run orbis serve                   # UI at http://127.0.0.1:8000, API docs at /api/docs
 uv run orbis serve --host 0.0.0.0    # expose on the LAN (see warning below)
 ```
+
+- **Explore**: scenes on a globe (or flat map) over Sentinel-2 cloudless imagery, or
+  OpenStreetMap. Filter by mission, level, acquisition date, cloud cover, source and
+  availability; search by product ID, date or folder name. Zoomed out, each scene is a dot;
+  zoomed in, its footprint. Click anywhere to list every scene covering that point; pick one
+  for its metadata and the places it is stored, with *Copy path* and *Open folder*.
+  Links like `#/explore?scene=12` open a scene directly.
+- **Sources**: add, edit, disable and remove folders, check that a NAS is reachable, start or
+  cancel scans and follow their progress.
+- **Duplicates**: products stored in more than one place (for example both `.he5` and `.zip`).
+- **Errors**: files that could not be read during the last scans.
+
+The basemaps are loaded from the internet (EOX and OpenStreetMap tile servers); the scene
+index itself is local. Without a connection the globe has no imagery but footprints, filters
+and details still work.
+
+## API
 
 The API is documented with OpenAPI at `/api/docs`. Main endpoints: `/api/sources` (CRUD),
 `/api/scans` (start, `/status`, `/cancel`, `/runs`), `/api/scenes` (GeoJSON
@@ -82,7 +101,7 @@ FeatureCollection with filters `mission`, `level`, `date_from`, `date_to`, `clou
 ```text
 backend/src/orbis/   Python package (API, indexer, mission readers, CLI)
 backend/tests/       pytest suite (synthetic fixtures only, never real data)
-frontend/            React + TypeScript + MapLibre (Vite)
+frontend/            React + TypeScript + MapLibre (Vite); built into backend/src/orbis/static
 scripts/             developer utilities (e.g. inspect_he5.py)
 docs/                project brief and technical notes
 ```
