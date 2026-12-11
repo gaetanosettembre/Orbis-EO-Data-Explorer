@@ -1,9 +1,16 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
-// During development the Vite dev server proxies API calls to the FastAPI backend.
+// `npm run build` writes into the Python package so `orbis serve` serves the UI itself.
+// During development (`npm run dev`) the Vite server proxies API calls to FastAPI.
 export default defineConfig({
   plugins: [react()],
+  worker: { format: 'es' },
+  build: {
+    outDir: '../backend/src/orbis/static',
+    emptyOutDir: true,
+    chunkSizeWarningLimit: 1600, // MapLibre alone is ~1 MB
+  },
   server: {
     proxy: {
       '/api': 'http://127.0.0.1:8000',

@@ -1,0 +1,72 @@
+import { useEffect, useState } from 'react'
+
+import { Breakable } from '../components/Breakable'
+import { CopyButton } from '../components/CopyButton'
+import { api } from '../lib/api'
+import { plural } from '../lib/format'
+import { href } from '../lib/router'
+import type { DuplicateGroup } from '../lib/types'
+
+export function DuplicatesPage({ dataVersion }: { dataVersion: number }) {
+  const [groups, setGroups] = useState<DuplicateGroup[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    api
+      .duplicates()
+      .then(setGroups)
+      .catch((e: unknown) => {
+        setError(e instanceof Error ? e.message : String(e))
+      })
+  }, [dataVersion])
+
+  const mixed = groups?.filter((g) => g.mixed_containers).length ?? 0
+
+  return (
+    <div className="page">
+      <header className="page-head">
+        <div>
+          <h1>Duplicates</h1>
+          <p className="lede">
+            Products stored in more than one place. A product saved both as .he5 and as .zip is
+            marked, since one of the two copies is usually enough.
+          </p>
+        </div>
+      </header>
+      {error && <p className="status warn page-error">{error}</p>}
+      {groups && (
+        <p className="summary">
+          {groups.length === 0
+            ? 'No product is stored more than once.'
+            : `${plural(groups.length, 'product')} with several copies, ${String(mixed)} of them as both .he5 and .zip.`}
+        </p>
+      )}
+      <ul className="dup-list">
+        {groups?.map((g) => (
+          <li key={g.scene_id} className="card dup">
+            <div className="dup-head">
+              <code>{g.product_id}</code>
+              {g.mixed_containers && <span className="tag dup">.he5 and .zip</span>}
+              <a className="btn small" href={href('explore', { scene: String(g.scene_id) })}>
+                Show on map
+              </a>
+            </div>
+            <ul className="dup-locs">
+              {g.locations.map((l) => (
+                <li key={l.path}>
+                  <span className="loc-source">{l.source}</span>
+                  <span className="tag">.{l.container}</span>
+                  <span className="path">
+                    <Breakable text={l.path} />
+                  </span>
+                  {!l.reachable && <span className="tag warn">Not reachable</span>}
+                  <CopyButton text={l.path} label="Copy path" className="btn small" />
+                </li>
+              ))}
+            </ul>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}

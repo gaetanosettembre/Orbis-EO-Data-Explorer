@@ -1,0 +1,193 @@
+// Types mirroring backend/src/orbis/api/schemas.py.
+
+export type GeometrySource = 'footprint' | 'bbox' | 'none'
+export type Reachability = 'any' | 'reachable' | 'unreachable'
+
+export interface Geometry {
+  type: 'Polygon' | 'MultiPolygon'
+  coordinates: number[][][] | number[][][][]
+}
+
+export interface SceneProperties {
+  id: number
+  product_id: string
+  mission: string
+  platform: string | null
+  product_level: string | null
+  processing: string | null
+  datetime_start: string | null
+  datetime_end: string | null
+  cloud_cover: number | null
+  geometry_source: GeometrySource
+  n_locations: number
+  n_reachable: number
+  reachable: boolean
+  duplicate: boolean
+  mixed_containers: boolean
+  sources: string[]
+}
+
+export interface SceneFeature {
+  type: 'Feature'
+  id: number
+  geometry: Geometry | null
+  bbox: [number, number, number, number] | null
+  properties: SceneProperties
+}
+
+export interface SceneCollection {
+  type: 'FeatureCollection'
+  numberMatched: number
+  features: SceneFeature[]
+}
+
+export interface Location {
+  id: number
+  source_id: number
+  source: string
+  path: string
+  rel_path: string
+  container: 'he5' | 'zip'
+  size: number
+  mtime: number
+  index_status: 'ok' | 'error'
+  index_message: string | null
+  missing: boolean
+  source_reachable: boolean
+  reachable: boolean
+  first_seen_at: string
+  last_seen_at: string
+}
+
+export interface SceneDetail {
+  id: number
+  product_id: string
+  mission: string
+  reader: string
+  platform: string | null
+  instrument: string | null
+  product_level: string | null
+  processing: string | null
+  datetime_start: string | null
+  datetime_end: string | null
+  cloud_cover: number | null
+  geometry_source: GeometrySource
+  geometry: Geometry | null
+  bbox: [number, number, number, number] | null
+  properties: Record<string, unknown>
+  updated_at: string
+  locations: Location[]
+  duplicate: boolean
+  mixed_containers: boolean
+  reachable: boolean
+}
+
+export interface Source {
+  id: number
+  name: string
+  root_path: string
+  enabled: boolean
+  watch: boolean
+  origin: 'user' | 'config'
+  reachable: boolean | null
+  last_scan_at: string | null
+  n_locations: number
+  n_missing: number
+  n_errors: number
+}
+
+export type ScanState = 'running' | 'done' | 'unreachable' | 'failed' | 'cancelled'
+
+export interface ScanProgress {
+  source_id: number
+  source_name: string
+  scan_run_id: number | null
+  status: ScanState
+  files_seen: number
+  candidates: number
+  indexed: number
+  skipped: number
+  missing: number
+  errors: number
+  current_path: string | null
+  message: string | null
+  started_at: string
+  finished_at: string | null
+}
+
+export interface ScanStatus {
+  running: boolean
+  current: ScanProgress | null
+  queued_source_ids: number[]
+  recent: ScanProgress[]
+}
+
+export interface DuplicateGroup {
+  scene_id: number
+  product_id: string
+  mixed_containers: boolean
+  locations: {
+    path: string
+    container: string
+    source: string
+    missing: boolean
+    reachable: boolean
+  }[]
+}
+
+export interface ScanError {
+  id: number
+  scan_run_id: number | null
+  source_id: number | null
+  source: string | null
+  path: string
+  kind: string
+  message: string
+  created_at: string
+}
+
+export interface Facets {
+  missions: string[]
+  levels: { mission: string; level: string; count: number }[]
+  date_min: string | null
+  date_max: string | null
+  total: number
+  unknown_cloud: number
+  no_geometry: number
+}
+
+export interface Health {
+  status: 'ok'
+  app: string
+  version: string
+  schema_version: number
+  scenes: number
+  client_is_local: boolean
+  lan_exposed: boolean
+}
+
+export interface Filters {
+  missions: string[]
+  levels: string[]
+  dateFrom: string // yyyy-mm-dd or ''
+  dateTo: string
+  cloudMin: number
+  cloudMax: number
+  includeUnknownCloud: boolean
+  sourceIds: number[]
+  reachability: Reachability
+  q: string
+}
+
+export const DEFAULT_FILTERS: Filters = {
+  missions: [],
+  levels: [],
+  dateFrom: '',
+  dateTo: '',
+  cloudMin: 0,
+  cloudMax: 100,
+  includeUnknownCloud: true,
+  sourceIds: [],
+  reachability: 'any',
+  q: '',
+}
