@@ -82,9 +82,9 @@ path = '\\\\NASCTO\\share\\PRISMA'
 
 [[sources]]
 name = "Local"
-path = "/data/prisma"
+path = '{local}'
 watch = true
-""",
+""".replace("{local}", str(tmp_path / "prisma")),
         encoding="utf-8",
     )
     settings = load_settings(data)
