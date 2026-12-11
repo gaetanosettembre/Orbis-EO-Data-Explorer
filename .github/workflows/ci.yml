@@ -42,6 +42,7 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       - run: npm run lint
+      - run: npm test
       - run: npm run build
       # The launchers: uv, the UI freshness check, then `orbis serve --open --help`.
       - uses: astral-sh/setup-uv@v10.4.2  # this action publishes no major-version tag
@@ -56,3 +57,35 @@ jobs:
         if: runner.os == 'macOS'
         working-directory: .
         run: ./start.command --help < /dev/null
+
+  e2e:
+    # One OS is enough for the browser flow; Windows is where most users run Orbis.
+    name: End-to-end (windows-latest)
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: astral-sh/setup-uv@v10.4.2  # this action publishes no major-version tag
+        with:
+          python-version: "3.12"
+      - run: uv sync --locked
+        working-directory: .
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install chromium
+      - run: npm run e2e
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            frontend/playwright-report
+            frontend/test-results
+          retention-days: 7
