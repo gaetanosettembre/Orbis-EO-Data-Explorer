@@ -1,6 +1,6 @@
 [project]
 name = "orbis"
-version = "0.1.0"
+version = "0.2.0"
 description = "Local explorer for Earth Observation satellite products: what you have, where it is on Earth, where it is stored."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -31,6 +31,7 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["backend/src/orbis"]
+artifacts = ["backend/src/orbis/static/**"]  # the built UI is gitignored but belongs in wheels
 
 [tool.pytest.ini_options]
 testpaths = ["backend/tests"]

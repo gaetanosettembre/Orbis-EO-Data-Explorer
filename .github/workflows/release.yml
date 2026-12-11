@@ -1,0 +1,79 @@
+name: Release
+
+# Push a tag such as v0.2.0 to publish a GitHub Release with a ready-to-run zip: the web
+# interface comes prebuilt, so users need only uv (which the launchers offer to install),
+# not Node.js. The tag must match the version in pyproject.toml.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check the tag matches the package version
+        run: |
+          version=$(grep -m1 '^version = ' pyproject.toml | cut -d'"' -f2)
+          test "v$version" = "$GITHUB_REF_NAME" || { echo "pyproject.toml says $version"; exit 1; }
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Build the web interface
+        working-directory: frontend
+        run: npm ci && npm run build
+      - name: Assemble the zip
+        run: |
+          name="Orbis-$VERSION"
+          mkdir -p "dist/$name"
+          # Tracked files only (never data or local settings), with launcher line endings
+          # from .gitattributes; then drop what only developers need.
+          git archive HEAD | tar -x -C "dist/$name"
+          rm -rf "dist/$name/frontend" "dist/$name/.github" "dist/$name/backend/tests"
+          cp -R backend/src/orbis/static "dist/$name/backend/src/orbis/static"
+          (cd dist && zip -qr "$name.zip" "$name")
+          echo "NAME=$name" >> "$GITHUB_ENV"
+      - uses: astral-sh/setup-uv@v10.4.2  # this action publishes no major-version tag
+        with:
+          python-version: "3.12"
+      - name: Smoke-test the unpacked zip
+        run: |
+          mkdir smoke && cd smoke && unzip -q "../dist/$NAME.zip" && cd "$NAME"
+          test -x start.command
+          ./start.command --help < /dev/null
+          uv run --locked --no-dev python - <<'PY'
+          import threading, time, urllib.request
+          import uvicorn
+          from orbis.api.app import create_app
+          from orbis.config import Settings
+          import tempfile, pathlib
+          app = create_app(Settings(data_dir=pathlib.Path(tempfile.mkdtemp()), watch_interval_minutes=0))
+          server = uvicorn.Server(uvicorn.Config(app, port=8798, log_level="warning"))
+          threading.Thread(target=server.run, daemon=True).start()
+          time.sleep(3)
+          html = urllib.request.urlopen("http://127.0.0.1:8798/").read().decode()
+          assert '<div id="root">' in html, html[:300]
+          server.should_exit = True
+          print("UI served from the release zip")
+          PY
+      - name: Release notes from CHANGELOG.md
+        run: |
+          awk -v v="$VERSION" '
+            $0 ~ "^## " v "( |$)" {on=1; next}
+            on && /^## / {exit}
+            on {print}
+          ' CHANGELOG.md > notes.md
+          test -s notes.md || { echo "CHANGELOG.md has no section for $VERSION"; exit 1; }
+          cat notes.md
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME" "dist/$NAME.zip"
+          --title "Orbis $VERSION" --notes-file notes.md --verify-tag

@@ -8,22 +8,33 @@ Orbis scans folders on local disks and network shares (including UNC paths such 
 footprints on an interactive globe. It is **strictly read-only** on scanned folders: the
 index and caches live in Orbis's own data directory.
 
-Supported missions: **PRISMA** (`.he5`, loose or inside `.zip`). New missions are added as
-reader plugins in `backend/src/orbis/readers/` (one module + tests per mission).
+Supported missions:
+
+- **PRISMA** L1, L2B, L2C, L2D (`.he5`, loose or inside `.zip`); see
+  [`docs/prisma-structure.md`](docs/prisma-structure.md).
+- **EnMAP** L1B, L1C, L2A (zipped with any file name, or unpacked); see
+  [`docs/enmap-structure.md`](docs/enmap-structure.md).
+
+New missions are added as reader plugins in `backend/src/orbis/readers/` (one module + tests
+per mission).
 
 User guide: [`docs/user-guide.md`](docs/user-guide.md). Project brief: `docs/brief.md`.
 
 ## Quick start
 
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and
-[Node.js](https://nodejs.org) ≥ 20, then:
+1. Download `Orbis-<version>.zip` from the
+   [latest release](https://github.com/gaetanosettembre/Orbis-EO-Data-Explorer/releases/latest)
+   and unzip it anywhere.
+2. Double-click **`start.bat`** (Windows) or **`start.command`** (macOS).
 
-- **Windows**: double-click `start.bat`
-- **macOS**: double-click `start.command`
+The first time, if [uv](https://docs.astral.sh/uv/) is not installed, the launcher explains
+what it is and asks before installing it (into your user folder, no administrator rights).
+uv then downloads Python and Orbis's libraries; this takes a minute once. Orbis opens
+<http://127.0.0.1:8000> in your browser. In **Sources**, add a folder or network share and
+press **Scan**.
 
-The launcher builds the interface when needed (first run, or after an update), starts Orbis
-and opens <http://127.0.0.1:8000>. In **Sources**, add a folder or network share and press
-**Scan**. The same from a terminal:
+From a source checkout (`git clone`), the launchers also build the interface, which needs
+[Node.js](https://nodejs.org) ≥ 20. The same from a terminal:
 
 ```bash
 uv run python scripts/ensure_frontend.py   # build the UI if missing or out of date
@@ -36,13 +47,16 @@ uv run orbis serve --open                  # UI at http://127.0.0.1:8000, API do
   OpenStreetMap. Filter by mission, level, acquisition date, cloud cover, source and
   availability; search by product ID, date or folder name. Zoomed out, each scene is a dot;
   zoomed in, its footprint. Click anywhere to list every scene covering that point; pick one
-  for its metadata and the places it is stored, with *Copy path* and *Open folder*.
-  Links like `#/explore?scene=12` open a scene directly.
+  for its metadata, a true-colour preview (optionally laid over the map) and the places it
+  is stored, with *Copy path* and *Open folder*. A timeline above the results shows
+  acquisitions per month; drag across it to set the date range. Links like
+  `#/explore?scene=12` open a scene directly.
 - **Sources**: add, edit, disable and remove folders, check that a NAS is reachable, start or
   cancel scans and follow their progress. Folders marked *Rescan automatically* are rescanned
   every 10 minutes (`[watch] interval_minutes` in `config.toml`; polling, because file-system
   events are unreliable on network shares).
-- **Duplicates**: products stored in more than one place (for example both `.he5` and `.zip`).
+- **Duplicates**: products stored in more than one place (for example both zipped and
+  unzipped).
 - **Errors**: files that could not be read during the last scans.
 
 The imagery comes from the internet (EOX and OpenStreetMap tile servers). Without a
@@ -94,9 +108,16 @@ uv run ruff check && uv run ruff format --check
 cd frontend
 npm install
 npm run lint
+npm test           # unit tests (Vitest)
 npm run build      # builds the UI into backend/src/orbis/static (served by `orbis serve`)
 npm run dev        # dev server on http://localhost:5173 with hot reload, proxies /api to :8000
+npx playwright install chromium   # once
+npm run e2e        # browser tests on synthetic data (after npm run build; no network needed)
 ```
+
+**Releasing**: bump `version` in `pyproject.toml` and `backend/src/orbis/__init__.py`, add a
+section to `CHANGELOG.md`, then push a tag `v<version>`. The *Release* workflow builds the
+interface, packages a zip without developer files, smoke-tests it and publishes it.
 
 ## API
 
@@ -104,7 +125,8 @@ The API is documented with OpenAPI at `/api/docs`. Main endpoints: `/api/sources
 `/api/scans` (start, `/status`, `/cancel`, `/runs`), `/api/scenes` (GeoJSON
 FeatureCollection with filters `mission`, `level`, `date_from`, `date_to`, `cloud_min`,
 `cloud_max`, `include_unknown_cloud`, `source`, `reachability`, `q`), `/api/scenes/at?lon=&lat=`,
-`/api/scenes/{id}`, `/api/duplicates`, `/api/errors`, `/api/facets`, `/api/health`.
+`/api/scenes/timeline` (same filters, counts per month and level), `/api/scenes/{id}`,
+`/api/scenes/{id}/quicklook`, `/api/duplicates`, `/api/errors`, `/api/facets`, `/api/health`.
 
 ## Repository layout
 
@@ -112,6 +134,7 @@ FeatureCollection with filters `mission`, `level`, `date_from`, `date_to`, `clou
 backend/src/orbis/   Python package (API, indexer, mission readers, CLI)
 backend/tests/       pytest suite (synthetic fixtures only, never real data)
 frontend/            React + TypeScript + MapLibre (Vite); built into backend/src/orbis/static
+frontend/e2e/        Playwright tests and the synthetic-data server they run against
 scripts/             utilities: ensure_frontend.py (used by the launchers), inspect_he5.py,
                      build_offline_basemap.py
 docs/                user guide, project brief and technical notes

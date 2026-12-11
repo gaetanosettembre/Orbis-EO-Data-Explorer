@@ -12,14 +12,28 @@ folder:
 
 ## Starting Orbis
 
-You need [uv](https://docs.astral.sh/uv/getting-started/installation/) and, the first time
-and after each update, [Node.js](https://nodejs.org) to build the interface.
+Download `Orbis-<version>.zip` from the
+[releases page](https://github.com/gaetanosettembre/Orbis-EO-Data-Explorer/releases/latest)
+and unzip it, for example into your Documents folder. Then:
 
-- **Windows**: double-click `start.bat`.
+- **Windows**: double-click `start.bat`. Because the file comes from the internet, Windows
+  may ask for confirmation the first time: choose *Run* (or *More info* → *Run anyway*).
 - **macOS**: double-click `start.command` (the first time, right-click it and choose *Open*
   if macOS asks for confirmation).
 
-The launcher builds the interface if needed, starts Orbis and opens
+**The first time**, Orbis needs [uv](https://docs.astral.sh/uv/), a free tool that
+downloads Python and the libraries Orbis uses, all inside your user folder. If uv is
+missing, the window explains this and asks *Install uv now? [Y/n]*: press Enter to accept.
+Nothing is installed without asking, and no administrator rights are needed. The first start
+then takes a minute or two; later starts take a few seconds.
+
+To update, download the new zip and unzip it in place of the old folder. The index, sources
+and settings are kept, because they live in the data folder above.
+
+(If you run Orbis from a `git clone` instead, the launcher also builds the interface, which
+needs [Node.js](https://nodejs.org).)
+
+The launcher starts Orbis and opens
 <http://127.0.0.1:8000> in your browser. Keep the window open while you use Orbis; close it
 (or press Ctrl+C) to stop. Starting it again while it already runs just opens the browser.
 
@@ -65,7 +79,7 @@ Add each folder that contains products: a local folder (`/Users/me/Data/PRISMA`,
 
 ### Duplicates and Errors
 
-- **Duplicates** lists products stored more than once, for example both as `.he5` and as
+- **Duplicates** lists products stored more than once, for example both unzipped and as
   the original `.zip`. Usually one copy is enough; Orbis never deletes either.
 - **Errors** lists files that looked like products but could not be read (truncated
   downloads, damaged archives). They still appear in the results list, with the date and
