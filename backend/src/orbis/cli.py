@@ -234,6 +234,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     setup_logging(args.log_level)
     try:
         settings = load_settings(args.data_dir, args.config)
+        if args.command == "serve":  # long-running: keep a log file for troubleshooting
+            setup_logging(args.log_level, settings.log_dir / f"{APP_SLUG}.log")
         return COMMANDS[args.command](settings, args)
     except (ConfigError, StoreError) as exc:
         print(f"error: {exc}", file=sys.stderr)

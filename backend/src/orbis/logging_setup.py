@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import logging
+import logging.handlers
 import sys
+from pathlib import Path
 
 _STANDARD_ATTRS = set(vars(logging.makeLogRecord({}))) | {
     "message",
@@ -27,9 +29,26 @@ class KeyValueFormatter(logging.Formatter):
         return base
 
 
-def setup_logging(level: str = "INFO") -> None:
-    handler = logging.StreamHandler(sys.stderr)
-    handler.setFormatter(KeyValueFormatter())
+def setup_logging(level: str = "INFO", log_file: Path | None = None) -> None:
+    """Log to stderr (when there is a console) and, if given, to a rotating file."""
+    handlers: list[logging.Handler] = []
+    if sys.stderr is not None:  # None when started without a console window
+        handlers.append(logging.StreamHandler(sys.stderr))
+    if log_file is not None:
+        try:
+            log_file.parent.mkdir(parents=True, exist_ok=True)
+            handlers.append(
+                logging.handlers.RotatingFileHandler(
+                    log_file, maxBytes=1_000_000, backupCount=3, encoding="utf-8"
+                )
+            )
+        except OSError as exc:
+            if sys.stderr is not None:
+                print(f"warning: cannot write log file {log_file}: {exc}", file=sys.stderr)
+    for h in handlers:
+        h.setFormatter(KeyValueFormatter())
     root = logging.getLogger()
-    root.handlers[:] = [handler]
+    for old in root.handlers:
+        old.close()
+    root.handlers[:] = handlers
     root.setLevel(level.upper())
