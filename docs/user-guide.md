@@ -57,6 +57,8 @@ Add each folder that contains products: a local folder (`/Users/me/Data/PRISMA`,
 
 ### Explore
 
+![Explore: scenes on a globe, filters on the left, acquisition timeline and results on the right](images/explore.jpg)
+
 - Zoomed out, each product is a dot; zoom in to see its footprint. Colours follow the
   processing level, shown in the legend; dashed outlines mark the less processed level of
   each colour.
@@ -73,6 +75,11 @@ Add each folder that contains products: a local folder (`/Users/me/Data/PRISMA`,
 - The detail panel shows a **true-colour preview** when one is available (PRISMA: generated
   from the VNIR bands nearest 650/560/480 nm; EnMAP: DLR's own `QL_VNIR` image). **Show on
   map** lays it over the footprint.
+![A selected scene: details and true-colour preview, laid over the map](images/scene.jpg)
+
+*Screenshots: synthetic PRISMA test files and DLR's public EnMAP example; EnMAP preview: contains modified EnMAP data © DLR 2022.
+Imagery: Sentinel-2 cloudless 2016 by EOX.*
+
 - **Globe / Flat** switches the projection, **Satellite / Map** the background. The address
   of a selected product (`#/explore?scene=12`) can be bookmarked or sent to a colleague who
   uses the same Orbis.

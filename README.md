@@ -8,6 +8,10 @@ Orbis scans folders on local disks and network shares (including UNC paths such 
 footprints on an interactive globe. It is **strictly read-only** on scanned folders: the
 index and caches live in Orbis's own data directory.
 
+![Orbis: scenes on a globe, filters on the left, acquisition timeline and results on the right](docs/images/explore.jpg)
+
+*Demo index of synthetic PRISMA test files plus DLR's public EnMAP example. Imagery: Sentinel-2 cloudless 2016 by EOX.*
+
 Supported missions:
 
 - **PRISMA** L1, L2B, L2C, L2D (`.he5`, loose or inside `.zip`); see
@@ -58,6 +62,10 @@ uv run orbis serve --open                  # UI at http://127.0.0.1:8000, API do
 - **Duplicates**: products stored in more than one place (for example both zipped and
   unzipped).
 - **Errors**: files that could not be read during the last scans.
+
+![A selected EnMAP scene: details and true-colour preview, laid over the map](docs/images/scene.jpg)
+
+*EnMAP preview: contains modified EnMAP data © DLR 2022. Imagery: Sentinel-2 cloudless 2016 by EOX.*
 
 The imagery comes from the internet (EOX and OpenStreetMap tile servers). Without a
 connection Orbis draws a built-in Natural Earth outline map instead; the index, filters and
@@ -148,6 +156,9 @@ start.command        macOS launcher
   (contains modified Copernicus Sentinel data 2016), CC BY 4.0.
 - Map: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.
 - Offline outlines: [Natural Earth](https://www.naturalearthdata.com), public domain.
+- Screenshots: the EnMAP scene is DLR's public
+  [example product](https://www.enmap.org/data_tools/exampledata/) (Tyrol, 12 June 2022):
+  contains modified EnMAP data © DLR 2022. The PRISMA scenes are synthetic test files.
 
 ## Renaming the app
 
