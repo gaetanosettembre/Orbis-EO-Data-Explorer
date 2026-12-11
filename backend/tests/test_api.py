@@ -43,7 +43,7 @@ def _product(path, level, name, **kw):
 @pytest.fixture(scope="module")
 def env(tmp_path_factory):
     tmp = tmp_path_factory.mktemp("api")
-    pc, nas, build = tmp / "pc", tmp / "nas", tmp / "build"
+    pc, nas = tmp / "pc", tmp / "nas"
     a = _product(pc, "L1", A, center=CUBA, l1_cc_pct=1.86)
     _product(pc / "west", "L2C", B, center=(-122.39, 38.82), cloudy_pct=3.5)
     _product(pc / "nested", "L2D", C, center=CUBA, cloudy_pct=None, l1_cc_pct=None)
@@ -331,9 +331,16 @@ def test_sources_crud(fresh):
     src = r.json()
     assert src["origin"] == "user" and src["reachable"] is None and src["n_locations"] == 0
 
-    assert client.post("/api/sources", json={"name": "PC", "root_path": str(folder)}).status_code == 400
-    assert client.post("/api/sources", json={"name": "X", "root_path": "rel/path"}).status_code == 400
-    assert client.post("/api/sources", json={"name": "", "root_path": str(folder)}).status_code == 422
+    assert (
+        client.post("/api/sources", json={"name": "PC", "root_path": str(folder)}).status_code
+        == 400
+    )
+    assert (
+        client.post("/api/sources", json={"name": "X", "root_path": "rel/path"}).status_code == 400
+    )
+    assert (
+        client.post("/api/sources", json={"name": "", "root_path": str(folder)}).status_code == 422
+    )
 
     r = client.patch(f"/api/sources/{src['id']}", json={"name": "Laptop", "watch": True})
     assert r.status_code == 200 and r.json()["name"] == "Laptop" and r.json()["watch"] is True
@@ -401,7 +408,7 @@ def test_feature_bbox_is_consistent_with_geometry(client):
         if f["geometry"] is None:
             assert f["bbox"] is None
             continue
-        w, s, e, n = f["bbox"]
+        _, s, _, n = f["bbox"]
         rings = (
             [f["geometry"]["coordinates"][0]]
             if f["geometry"]["type"] == "Polygon"
