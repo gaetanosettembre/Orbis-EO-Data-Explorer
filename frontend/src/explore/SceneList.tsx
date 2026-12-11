@@ -15,8 +15,8 @@ export function SceneBadges({ p }: { p: SceneFeature['properties'] }) {
       {p.geometry_source === 'none' && <span className="tag">No footprint</span>}
       {!p.reachable && <span className="tag warn">Not reachable</span>}
       {p.mixed_containers ? (
-        <span className="tag dup" title="The same product is stored as .he5 and as .zip">
-          .he5 and .zip
+        <span className="tag dup" title="The same product is stored both zipped and unzipped">
+          zipped + unzipped
         </span>
       ) : (
         p.duplicate && <span className="tag dup">{p.n_locations} copies</span>

@@ -483,7 +483,8 @@ export function GlobeMap({
   }, [hoveredId])
 
   // Marker at the clicked point.
-  // The selected scene's quicklook, placed by its corners, under the footprint outlines.
+  // The selected scene's quicklook, placed by its corners: over the footprint fills (which
+  // would tint it), under the outlines.
   useEffect(() => {
     const map = mapRef.current
     if (!map || !quicklook) return
@@ -493,7 +494,7 @@ export function GlobeMap({
       map.addSource('quicklook', { type: 'image', url, coordinates })
       map.addLayer(
         { id: 'quicklook', type: 'raster', source: 'quicklook', paint: { 'raster-fade-duration': 0 } },
-        'scenes-fill',
+        'scenes-line', // above every footprint fill, below the outlines
       )
       setSceneState(map, quicklook.id, { quicklook: true })
     }

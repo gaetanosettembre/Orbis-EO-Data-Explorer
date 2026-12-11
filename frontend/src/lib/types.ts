@@ -47,7 +47,7 @@ export interface Location {
   source: string
   path: string
   rel_path: string
-  container: 'he5' | 'zip'
+  container: 'he5' | 'zip' | 'folder'
   size: number
   mtime: number
   index_status: 'ok' | 'error'

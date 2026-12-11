@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { Breakable } from '../components/Breakable'
 import { CopyButton } from '../components/CopyButton'
 import { api } from '../lib/api'
-import { plural } from '../lib/format'
+import { containerLabel, plural } from '../lib/format'
 import { href } from '../lib/router'
 import type { DuplicateGroup } from '../lib/types'
 
@@ -28,7 +28,7 @@ export function DuplicatesPage({ dataVersion }: { dataVersion: number }) {
         <div>
           <h1>Duplicates</h1>
           <p className="lede">
-            Products stored in more than one place. A product saved both as .he5 and as .zip is
+            Products stored in more than one place. A product saved both zipped and unzipped is
             marked, since one of the two copies is usually enough.
           </p>
         </div>
@@ -38,7 +38,7 @@ export function DuplicatesPage({ dataVersion }: { dataVersion: number }) {
         <p className="summary">
           {groups.length === 0
             ? 'No product is stored more than once.'
-            : `${plural(groups.length, 'product')} with several copies, ${String(mixed)} of them as both .he5 and .zip.`}
+            : `${plural(groups.length, 'product')} with several copies, ${String(mixed)} of them both zipped and unzipped.`}
         </p>
       )}
       <ul className="dup-list">
@@ -46,7 +46,7 @@ export function DuplicatesPage({ dataVersion }: { dataVersion: number }) {
           <li key={g.scene_id} className="card dup">
             <div className="dup-head">
               <code>{g.product_id}</code>
-              {g.mixed_containers && <span className="tag dup">.he5 and .zip</span>}
+              {g.mixed_containers && <span className="tag dup">zipped + unzipped</span>}
               <a className="btn small" href={href('explore', { scene: String(g.scene_id) })}>
                 Show on map
               </a>
@@ -55,7 +55,7 @@ export function DuplicatesPage({ dataVersion }: { dataVersion: number }) {
               {g.locations.map((l) => (
                 <li key={l.path}>
                   <span className="loc-source">{l.source}</span>
-                  <span className="tag">.{l.container}</span>
+                  <span className="tag">{containerLabel(l.container)}</span>
                   <span className="path">
                     <Breakable text={l.path} />
                   </span>

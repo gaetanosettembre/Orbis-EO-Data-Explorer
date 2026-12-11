@@ -4,7 +4,7 @@ import { Breakable } from '../components/Breakable'
 import { CopyButton } from '../components/CopyButton'
 import { LevelChip } from '../components/LevelChip'
 import { api } from '../lib/api'
-import { formatBytes, formatCloud, formatDateTime, formatWhen } from '../lib/format'
+import { containerLabel, formatBytes, formatCloud, formatDateTime, formatWhen } from '../lib/format'
 import type { Location, SceneDetail as Detail } from '../lib/types'
 
 const GEOMETRY_LABEL: Record<Detail['geometry_source'], string> = {
@@ -24,7 +24,7 @@ function LocationCard({ loc, canReveal }: { loc: Location; canReveal: boolean })
     <li className="location">
       <div className="loc-head">
         <span className="loc-source">{loc.source}</span>
-        <span className="tag">{loc.container === 'zip' ? '.zip' : '.he5'}</span>
+        <span className="tag">{containerLabel(loc.container)}</span>
         <span className="loc-size">{formatBytes(loc.size)}</span>
       </div>
       <p className="path">
@@ -183,7 +183,7 @@ export function SceneDetail({
         </h3>
         {scene.mixed_containers && (
           <p className="hint">
-            The same product exists both as .he5 and as .zip. You may only need one of them.
+            The same product is stored both zipped and unzipped. You may only need one of them.
           </p>
         )}
         <ul className="locations">

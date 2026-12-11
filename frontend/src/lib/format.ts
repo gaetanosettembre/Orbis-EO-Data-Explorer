@@ -54,3 +54,9 @@ export function formatBytes(bytes: number): string {
 export function plural(n: number, one: string, many = `${one}s`): string {
   return `${n.toLocaleString()} ${n === 1 ? one : many}`
 }
+
+/** How a stored copy is packaged, for tags next to paths. */
+export function containerLabel(container: string): string {
+  if (container === 'folder') return 'unpacked'
+  return `.${container}`
+}
