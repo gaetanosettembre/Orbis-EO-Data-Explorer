@@ -11,15 +11,78 @@ index and caches live in Orbis's own data directory.
 Supported missions: **PRISMA** (`.he5`, loose or inside `.zip`). New missions are added as
 reader plugins in `backend/src/orbis/readers/` (one module + tests per mission).
 
-> Status: under development. See `docs/brief.md` for the full project brief.
+User guide: [`docs/user-guide.md`](docs/user-guide.md). Project brief: `docs/brief.md`.
 
-## Requirements
+## Quick start
 
-- Python ≥ 3.11 and [uv](https://docs.astral.sh/uv/)
-- Node.js ≥ 20 and npm (only to build the frontend)
-- Windows or macOS
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and
+[Node.js](https://nodejs.org) ≥ 20, then:
 
-## Setup (development)
+- **Windows**: double-click `start.bat`
+- **macOS**: double-click `start.command`
+
+The launcher builds the interface when needed (first run, or after an update), starts Orbis
+and opens <http://127.0.0.1:8000>. In **Sources**, add a folder or network share and press
+**Scan**. The same from a terminal:
+
+```bash
+uv run python scripts/ensure_frontend.py   # build the UI if missing or out of date
+uv run orbis serve --open                  # UI at http://127.0.0.1:8000, API docs at /api/docs
+```
+
+## Web interface
+
+- **Explore**: scenes on a globe (or flat map) over Sentinel-2 cloudless imagery, or
+  OpenStreetMap. Filter by mission, level, acquisition date, cloud cover, source and
+  availability; search by product ID, date or folder name. Zoomed out, each scene is a dot;
+  zoomed in, its footprint. Click anywhere to list every scene covering that point; pick one
+  for its metadata and the places it is stored, with *Copy path* and *Open folder*.
+  Links like `#/explore?scene=12` open a scene directly.
+- **Sources**: add, edit, disable and remove folders, check that a NAS is reachable, start or
+  cancel scans and follow their progress. Folders marked *Rescan automatically* are rescanned
+  every 10 minutes (`[watch] interval_minutes` in `config.toml`; polling, because file-system
+  events are unreliable on network shares).
+- **Duplicates**: products stored in more than one place (for example both `.he5` and `.zip`).
+- **Errors**: files that could not be read during the last scans.
+
+The imagery comes from the internet (EOX and OpenStreetMap tile servers). Without a
+connection Orbis draws a built-in Natural Earth outline map instead; the index, filters and
+details are local and keep working.
+
+> **No authentication.** By default Orbis listens on `127.0.0.1` only. Binding to `0.0.0.0`
+> (`--host 0.0.0.0` or `[server] host` in `config.toml`) lets anyone on the network open it,
+> see file paths, add sources and start scans. Scanned folders are never modified either way.
+> *Open folder* only works in a browser on the server machine. See the user guide for LAN use
+> and for starting Orbis at login on Windows (as your own user, not `SYSTEM`).
+
+## Usage (CLI)
+
+```bash
+uv run orbis sources add PC "/Users/me/Data/PRISMA"     # macOS / local folder
+uv run orbis sources add NAS \\NASCTO\share\PRISMA       # Windows (cmd/PowerShell): UNC, no drive letter
+uv run orbis scan                    # incremental scan of all enabled sources
+uv run orbis scan --source NAS       # one source only
+uv run orbis scenes                  # list indexed scenes
+uv run orbis duplicates              # scenes stored in more than one place
+uv run orbis errors                  # per-file error log
+uv run orbis sources list            # sources and reachability
+uv run orbis serve [--host H] [--port P] [--open]
+```
+
+Scanning is **read-only**: nothing is ever written inside a source folder. Unchanged files
+(same path, size, mtime) are skipped, so a re-scan takes well under a second. Removed files
+are marked missing; an unreachable source (NAS offline) keeps its scenes in the index.
+Compressed `.zip` products are extracted temporarily into Orbis's own cache directory and
+deleted right after reading, which needs free space roughly the size of one product.
+
+The index, cache and logs live in the per-user data directory (`%LOCALAPPDATA%\Orbis` on
+Windows, `~/Library/Application Support/Orbis` on macOS). Override it with `--data-dir` or the
+`ORBIS_DATA_DIR` environment variable. Settings and sources can also be declared in
+`config.toml` in that directory (see the user guide).
+
+## Development
+
+Requirements: Python ≥ 3.11 and uv, Node.js ≥ 20 and npm; Windows or macOS.
 
 ```bash
 # Backend
@@ -35,54 +98,6 @@ npm run build      # builds the UI into backend/src/orbis/static (served by `orb
 npm run dev        # dev server on http://localhost:5173 with hot reload, proxies /api to :8000
 ```
 
-## Usage (CLI)
-
-```bash
-uv run orbis sources add PC "/Users/me/Data/PRISMA"     # macOS / local folder
-uv run orbis sources add NAS \\NASCTO\share\PRISMA       # Windows (cmd/PowerShell): UNC, no drive letter
-uv run orbis scan                    # incremental scan of all enabled sources
-uv run orbis scan --source NAS       # one source only
-uv run orbis scenes                  # list indexed scenes
-uv run orbis duplicates              # scenes stored in more than one place
-uv run orbis errors                  # per-file error log
-uv run orbis sources list            # sources and reachability
-```
-
-Scanning is **read-only**: nothing is ever written inside a source folder. Unchanged files
-(same path, size, mtime) are skipped, so a re-scan takes well under a second. Removed files
-are marked missing; an unreachable source (NAS offline) keeps its scenes in the index.
-Compressed `.zip` products are extracted temporarily into Orbis's own cache directory and
-deleted right after reading, which needs free space roughly the size of one product.
-
-The index lives in the per-user data directory (`%LOCALAPPDATA%\\Orbis` on Windows,
-`~/Library/Application Support/Orbis` on macOS). Override it with `--data-dir` or the
-`ORBIS_DATA_DIR` environment variable. Sources can also be declared in `config.toml` in that
-directory (see `backend/src/orbis/config.py`).
-
-## Web interface
-
-Build the frontend once (`npm run build` in `frontend/`), then run a single process:
-
-```bash
-uv run orbis serve                   # UI at http://127.0.0.1:8000, API docs at /api/docs
-uv run orbis serve --host 0.0.0.0    # expose on the LAN (see warning below)
-```
-
-- **Explore**: scenes on a globe (or flat map) over Sentinel-2 cloudless imagery, or
-  OpenStreetMap. Filter by mission, level, acquisition date, cloud cover, source and
-  availability; search by product ID, date or folder name. Zoomed out, each scene is a dot;
-  zoomed in, its footprint. Click anywhere to list every scene covering that point; pick one
-  for its metadata and the places it is stored, with *Copy path* and *Open folder*.
-  Links like `#/explore?scene=12` open a scene directly.
-- **Sources**: add, edit, disable and remove folders, check that a NAS is reachable, start or
-  cancel scans and follow their progress.
-- **Duplicates**: products stored in more than one place (for example both `.he5` and `.zip`).
-- **Errors**: files that could not be read during the last scans.
-
-The basemaps are loaded from the internet (EOX and OpenStreetMap tile servers); the scene
-index itself is local. Without a connection the globe has no imagery but footprints, filters
-and details still work.
-
 ## API
 
 The API is documented with OpenAPI at `/api/docs`. Main endpoints: `/api/sources` (CRUD),
@@ -91,20 +106,25 @@ FeatureCollection with filters `mission`, `level`, `date_from`, `date_to`, `clou
 `cloud_max`, `include_unknown_cloud`, `source`, `reachability`, `q`), `/api/scenes/at?lon=&lat=`,
 `/api/scenes/{id}`, `/api/duplicates`, `/api/errors`, `/api/facets`, `/api/health`.
 
-> **No authentication.** By default Orbis listens on `127.0.0.1` only. Binding to `0.0.0.0`
-> (`--host` or `[server] host` in `config.toml`) lets anyone on the network open it, see file
-> paths, add sources and start scans. Scanned folders are never modified either way.
-> "Open containing folder" only works for a browser running on the server machine.
-
 ## Repository layout
 
 ```text
 backend/src/orbis/   Python package (API, indexer, mission readers, CLI)
 backend/tests/       pytest suite (synthetic fixtures only, never real data)
 frontend/            React + TypeScript + MapLibre (Vite); built into backend/src/orbis/static
-scripts/             developer utilities (e.g. inspect_he5.py)
-docs/                project brief and technical notes
+scripts/             utilities: ensure_frontend.py (used by the launchers), inspect_he5.py,
+                     build_offline_basemap.py
+docs/                user guide, project brief and technical notes
+start.bat            Windows launcher
+start.command        macOS launcher
 ```
+
+## Credits
+
+- Imagery: [Sentinel-2 cloudless 2016](https://s2maps.eu) by EOX IT Services GmbH
+  (contains modified Copernicus Sentinel data 2016), CC BY 4.0.
+- Map: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.
+- Offline outlines: [Natural Earth](https://www.naturalearthdata.com), public domain.
 
 ## Renaming the app
 
