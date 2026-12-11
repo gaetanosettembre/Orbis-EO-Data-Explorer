@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from typing import Any
 
@@ -149,6 +149,29 @@ def search_scenes(conn: sqlite3.Connection, f: SceneFilters) -> list[dict[str, A
     where, having, params = build_filters(f)
     rows = conn.execute(_SUMMARY_SQL.format(where=where, having=having), params).fetchall()
     return [_feature(r) for r in rows]
+
+
+def timeline(conn: sqlite3.Connection, f: SceneFilters) -> dict[str, Any]:
+    """Scenes per acquisition month (UTC) and level, for every filter except the dates:
+    the timeline is where the date range is chosen, so it must not shrink with it."""
+    where, having, params = build_filters(replace(f, date_from=None, date_to=None))
+    summary = _SUMMARY_SQL.format(where=where, having=having)
+    rows = conn.execute(
+        f"SELECT substr(datetime_start, 1, 7) AS month, product_level, COUNT(*) AS n"
+        f" FROM ({summary}) GROUP BY 1, 2 ORDER BY 1",
+        params,
+    ).fetchall()
+    months: dict[str, dict[str, int]] = {}
+    undated = 0
+    for r in rows:
+        if r["month"] is None:
+            undated += r["n"]
+            continue
+        months.setdefault(r["month"], {})[r["product_level"] or "unknown"] = r["n"]
+    return {
+        "months": [{"month": m, "counts": c} for m, c in months.items()],
+        "undated": undated,
+    }
 
 
 def scenes_at_point(

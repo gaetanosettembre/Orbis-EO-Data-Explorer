@@ -25,6 +25,7 @@ from orbis.api.schemas import (
     SourceIn,
     SourceOut,
     SourcePatch,
+    TimelineOut,
 )
 from orbis.branding import APP_NAME
 from orbis.db import schema_version
@@ -198,6 +199,12 @@ def search_scenes(conn: Conn, filters: Filters) -> dict:
     """
     features = queries.search_scenes(conn, filters)
     return {"type": "FeatureCollection", "numberMatched": len(features), "features": features}
+
+
+@router.get("/scenes/timeline", response_model=TimelineOut, tags=["scenes"])
+def scenes_timeline(conn: Conn, filters: Filters) -> dict:
+    """Scenes per month and level. Applies every filter except ``date_from``/``date_to``."""
+    return queries.timeline(conn, filters)
 
 
 @router.get("/scenes/at", response_model=list[SceneFeature], tags=["scenes"])

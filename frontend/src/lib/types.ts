@@ -170,6 +170,11 @@ export interface Health {
   watch_interval_minutes: number
 }
 
+export interface Timeline {
+  months: { month: string; counts: Record<string, number> }[]
+  undated: number
+}
+
 export interface Filters {
   missions: string[]
   levels: string[]

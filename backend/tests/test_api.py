@@ -112,7 +112,9 @@ def test_openapi_documents_all_endpoints(client):
         "/api/scans/runs",
         "/api/scenes",
         "/api/scenes/at",
+        "/api/scenes/timeline",
         "/api/scenes/{scene_id}",
+        "/api/scenes/{scene_id}/quicklook",
         "/api/duplicates",
         "/api/locations/{location_id}/reveal",
         "/api/errors",
@@ -435,3 +437,37 @@ def test_explains_missing_frontend(tmp_path):
     app = create_app(Settings(data_dir=tmp_path / "appdata"), static_dir=tmp_path / "none")
     with TestClient(app) as c:
         assert "npm run build" in c.get("/").text
+
+
+# -- timeline ------------------------------------------------------------------------------
+
+
+def _months(resp) -> dict[str, dict[str, int]]:
+    assert resp.status_code == 200, resp.text
+    return {m["month"]: m["counts"] for m in resp.json()["months"]}
+
+
+def test_timeline_counts_per_month_and_level(client):
+    body = client.get("/api/scenes/timeline").json()
+    assert body["undated"] == 0
+    assert _months(client.get("/api/scenes/timeline")) == {
+        "2019-05": {"L1": 1},
+        "2020-03": {"L2C": 1},
+        "2020-09": {"L2C": 1},
+        "2021-01": {"L1": 1},
+        "2021-04": {"L2D": 1},
+        "2022-01": {"L1": 1},
+    }
+    assert [m["month"] for m in body["months"]] == sorted(m["month"] for m in body["months"])
+
+
+def test_timeline_ignores_dates_but_applies_other_filters(client):
+    everything = _months(client.get("/api/scenes/timeline"))
+    assert _months(client.get("/api/scenes/timeline?date_from=2021-01-01")) == everything
+    assert _months(client.get("/api/scenes/timeline?level=L2C")) == {
+        "2020-03": {"L2C": 1},
+        "2020-09": {"L2C": 1},
+    }
+    reachable = _months(client.get("/api/scenes/timeline?reachability=reachable"))
+    assert "2020-09" not in reachable  # E is only on the offline NAS
+    assert "2021-01" in reachable  # A also has a copy on the PC

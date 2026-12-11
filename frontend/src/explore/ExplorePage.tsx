@@ -10,6 +10,7 @@ import {
   type Facets,
   type Filters,
   type SceneDetail as Detail,
+  type Timeline as TimelineData,
   type SceneFeature,
   type Source,
 } from '../lib/types'
@@ -17,6 +18,7 @@ import { FilterPanel } from './FilterPanel'
 import { GlobeMap } from './GlobeMap'
 import { SceneDetail } from './SceneDetail'
 import { SceneList } from './SceneList'
+import { Timeline } from './Timeline'
 
 interface Props {
   sceneParam: number | null
@@ -115,6 +117,26 @@ export function ExplorePage({ sceneParam, dataVersion, canReveal }: Props) {
       ctrl.abort()
     }
   }, [debounced, dataVersion, requestKey])
+
+  // Timeline: every filter except the dates, which it is used to choose.
+  const timelineKey = `${JSON.stringify({ ...debounced, dateFrom: '', dateTo: '' })}#${String(dataVersion)}`
+  const [timeline, setTimeline] = useState<TimelineData | null>(null)
+  useEffect(() => {
+    const ctrl = new AbortController()
+    api
+      .timeline(debounced, ctrl.signal)
+      .then(setTimeline)
+      .catch(() => {
+        // the scene query reports connection problems
+      })
+    return () => {
+      ctrl.abort()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- refetch only when timelineKey changes
+  }, [timelineKey])
+  const setDateRange = useCallback((from: string, to: string) => {
+    setFilters((f) => ({ ...f, dateFrom: from, dateTo: to }))
+  }, [])
 
   // Scene detail follows the URL (#/explore?scene=ID), so it survives reloads and can be shared.
   useEffect(() => {
@@ -274,6 +296,14 @@ export function ExplorePage({ sceneParam, dataVersion, canReveal }: Props) {
             </p>
           )}
         </header>
+        {timeline && !error && (
+          <Timeline
+            data={timeline}
+            dateFrom={filters.dateFrom}
+            dateTo={filters.dateTo}
+            onRange={setDateRange}
+          />
+        )}
         {error ? (
           <div className="panel-msg warn">
             <p>Could not load scenes: {error}</p>

@@ -1,15 +1,4 @@
-import type {
-  DuplicateGroup,
-  Facets,
-  Filters,
-  Health,
-  ScanError,
-  ScanStatus,
-  SceneCollection,
-  SceneDetail,
-  SceneFeature,
-  Source,
-} from './types'
+import type { DuplicateGroup, Facets, Filters, Health, ScanError, ScanStatus, SceneCollection, SceneDetail, SceneFeature, Source, Timeline } from './types'
 
 export class ApiError extends Error {
   readonly status: number
@@ -67,6 +56,8 @@ export const api = {
   facets: () => request<Facets>('/facets'),
   scenes: (f: Filters, signal?: AbortSignal) =>
     request<SceneCollection>(`/scenes?${filterParams(f).toString()}`, { signal }),
+  timeline: (f: Filters, signal?: AbortSignal) =>
+    request<Timeline>(`/scenes/timeline?${filterParams(f).toString()}`, { signal }),
   scenesAt: (lon: number, lat: number, f: Filters) => {
     const p = filterParams(f)
     p.set('lon', String(lon))

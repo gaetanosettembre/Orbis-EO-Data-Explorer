@@ -52,6 +52,13 @@ Add each folder that contains products: a local folder (`/Users/me/Data/PRISMA`,
 - Filters on the left (mission, level, date, cloud cover, source, availability, text search)
   apply to the map and the list together, and are remembered between visits. The search box
   matches product IDs, dates such as `20210107`, and folder names.
+- The **timeline** above the results counts acquisitions per month (per year for long
+  archives), coloured by level. Hover a bar for the numbers; drag across bars, or click one,
+  to set the date filter, and **Clear dates** to remove it. It follows every other filter,
+  so it always shows what you could pick.
+- The detail panel shows a **true-colour preview** when one is available (PRISMA: generated
+  from the VNIR bands nearest 650/560/480 nm; EnMAP: DLR's own `QL_VNIR` image). **Show on
+  map** lays it over the footprint.
 - **Globe / Flat** switches the projection, **Satellite / Map** the background. The address
   of a selected product (`#/explore?scene=12`) can be bookmarked or sent to a colleague who
   uses the same Orbis.

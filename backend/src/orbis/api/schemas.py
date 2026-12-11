@@ -132,6 +132,16 @@ class LocationOut(BaseModel):
     last_seen_at: str
 
 
+class TimelineMonth(BaseModel):
+    month: str = Field(description="YYYY-MM (UTC, acquisition start)")
+    counts: dict[str, int] = Field(description="Scenes per product level ('unknown' if none)")
+
+
+class TimelineOut(BaseModel):
+    months: list[TimelineMonth] = Field(description="Months with at least one scene, in order")
+    undated: int = Field(description="Matching scenes without an acquisition date")
+
+
 class SceneDetail(BaseModel):
     id: int
     product_id: str
