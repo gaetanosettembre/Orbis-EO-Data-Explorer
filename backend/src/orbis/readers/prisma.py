@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 import re
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, ClassVar
@@ -136,6 +137,9 @@ class PrismaReader:
         except ValueError:
             return False
         return True
+
+    def claims_zip(self, member_names: Sequence[str]) -> bool:
+        return False  # PRISMA zips are recognised by their (ASI) file name
 
     def parse_filename(self, path: Path) -> FilenameInfo:
         stem = Path(path).stem

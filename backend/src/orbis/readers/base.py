@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import ClassVar, Protocol, runtime_checkable
@@ -38,6 +39,11 @@ class MissionReader(Protocol):
 
     def can_handle(self, path: Path) -> bool:
         """Fast check based on the filename/extension only (no I/O)."""
+        ...
+
+    def claims_zip(self, member_names: Sequence[str]) -> bool:
+        """For zips no reader claims by name: True if these member names are this mission's
+        product. Called with the archive's listing only (read from its central directory)."""
         ...
 
     def parse_filename(self, path: Path) -> FilenameInfo:

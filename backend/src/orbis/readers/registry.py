@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import Path
 from typing import TypeVar
 
@@ -29,6 +30,14 @@ def all_readers() -> list[MissionReader]:
 
 def get_reader(name: str) -> MissionReader:
     return _READERS[name]
+
+
+def reader_for_zip(member_names: Sequence[str]) -> MissionReader | None:
+    """First registered reader that recognises a zip by its member names, or None."""
+    for reader in _READERS.values():
+        if reader.claims_zip(member_names):
+            return reader
+    return None
 
 
 def reader_for(path: Path) -> MissionReader | None:

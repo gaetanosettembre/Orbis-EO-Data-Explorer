@@ -13,14 +13,15 @@ import os
 import sqlite3
 import threading
 import time
+import zipfile
 from collections.abc import Callable, Iterator
 from dataclasses import asdict, dataclass, field
 from pathlib import Path, PurePosixPath
 
 from orbis import quicklook
 from orbis.db import utcnow
-from orbis.models import ContainerType, FileLocation, IndexStatus, SceneRecord
-from orbis.readers import ReadContext, ReaderError, reader_for
+from orbis.models import ContainerType, FileLocation, FilenameInfo, IndexStatus, SceneRecord
+from orbis.readers import ReadContext, ReaderError, get_reader, reader_for, reader_for_zip
 from orbis.readers.base import MissionReader
 from orbis.store import (
     Source,
@@ -76,7 +77,12 @@ class _Candidate:
 
 
 def _container_of(path: Path) -> ContainerType:
-    return ContainerType.ZIP if path.suffix.lower() == ".zip" else ContainerType.HE5
+    suffix = path.suffix.lower()
+    if suffix == ".zip":
+        return ContainerType.ZIP
+    if suffix in (".he5", ".h5", ".hdf5"):
+        return ContainerType.HE5
+    return ContainerType.FOLDER  # e.g. the metadata file of an unpacked product
 
 
 def _root_is_reachable(root: Path) -> bool:
@@ -99,6 +105,7 @@ class Scanner:
         #: Where quicklook PNGs go; None turns quicklooks off.
         self.quicklook_dir = quicklook_dir
         self.ctx = ReadContext(cache_dir=cache_dir, quicklook=quicklook_dir is not None)
+        self._zip_sniffs: dict[str, tuple[int, float, str | None]] = {}
         self.on_progress = on_progress
         self.cancel = cancel or threading.Event()
 
@@ -162,6 +169,13 @@ class Scanner:
             needs_quicklook = {
                 r[0] for r in self.conn.execute("SELECT id FROM scenes WHERE quicklook IS NULL")
             }
+        self._zip_sniffs = {
+            r["rel_path"]: (r["size"], r["mtime"], r["reader"])
+            for r in self.conn.execute(
+                "SELECT rel_path, size, mtime, reader FROM zip_sniffs WHERE source_id = ?",
+                (source.id,),
+            )
+        }
         seen_unchanged: list[int] = []
         seen_paths: set[str] = set()
         failed_dirs: list[str] = []
@@ -261,9 +275,14 @@ class Scanner:
                         continue
                     progress.files_seen += 1
                     reader = reader_for(Path(entry.name))
+                    st = None
+                    if reader is None and entry.name.lower().endswith(".zip"):
+                        st = entry.stat()
+                        rel = (rel_dir / entry.name).as_posix()
+                        reader = self._sniff_zip(source, Path(entry.path), rel, st)
                     if reader is None:
                         continue
-                    st = entry.stat()
+                    st = st or entry.stat()
                 except OSError as exc:
                     # Unknown state: protect any indexed copy here from being marked missing.
                     failed_dirs.append((rel_dir / entry.name).as_posix())
@@ -279,6 +298,38 @@ class Scanner:
                 )
             stack.extend(reversed(subdirs))
 
+    def _sniff_zip(
+        self, source: Source, path: Path, rel_path: str, st: os.stat_result
+    ) -> MissionReader | None:
+        """Recognise a zip with an unknown name from its member list (cached per file)."""
+        cached = self._zip_sniffs.get(rel_path)
+        if cached is not None and cached[0] == st.st_size and cached[1] == st.st_mtime:
+            return get_reader(cached[2]) if cached[2] else None
+        try:
+            with zipfile.ZipFile(path) as zf:
+                reader = reader_for_zip(zf.namelist())
+        except (OSError, zipfile.BadZipFile, ValueError) as exc:
+            log.debug("not a readable zip", extra={"path": str(path), "error": str(exc)})
+            reader = None
+        name = reader.name if reader else None
+        self.conn.execute(
+            "INSERT INTO zip_sniffs (source_id, rel_path, size, mtime, reader) VALUES (?, ?, ?, ?, ?)"
+            " ON CONFLICT (source_id, rel_path) DO UPDATE SET size = excluded.size,"
+            " mtime = excluded.mtime, reader = excluded.reader",
+            (source.id, rel_path, st.st_size, st.st_mtime, name),
+        )
+        self._zip_sniffs[rel_path] = (st.st_size, st.st_mtime, name)
+        return reader
+
+    def _fallback_record(self, reader: MissionReader, path: Path) -> SceneRecord:
+        """What the file name tells, or at least a placeholder, when reading failed."""
+        try:
+            return SceneRecord.from_filename(reader.parse_filename(path))
+        except ValueError:
+            return SceneRecord.from_filename(
+                FilenameInfo(product_id=path.stem.upper(), mission=reader.mission)
+            )
+
     def _index_file(self, source: Source, cand: _Candidate, progress: ScanProgress) -> int:
         reader = cand.reader
         status = IndexStatus.OK
@@ -288,12 +339,12 @@ class Scanner:
             record = reader.read_metadata(cand.path, self.ctx)
         except ReaderError as exc:
             status, message = IndexStatus.ERROR, str(exc)
-            record = SceneRecord.from_filename(reader.parse_filename(cand.path))
+            record = self._fallback_record(reader, cand.path)
             self._record_error(source, progress, str(cand.path), "read", message)
         except Exception as exc:  # a reader bug must not stop the scan
             status, message = IndexStatus.ERROR, f"{type(exc).__name__}: {exc}"
             log.exception("reader crashed", extra={"path": str(cand.path), "reader": reader.name})
-            record = SceneRecord.from_filename(reader.parse_filename(cand.path))
+            record = self._fallback_record(reader, cand.path)
             self._record_error(source, progress, str(cand.path), "internal", message)
 
         scene_id = upsert_scene(self.conn, record, reader.name, status)

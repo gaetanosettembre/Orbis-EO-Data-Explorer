@@ -25,6 +25,7 @@ class GeometrySource(StrEnum):
 class ContainerType(StrEnum):
     HE5 = "he5"
     ZIP = "zip"
+    FOLDER = "folder"  # an unpacked product; its location points at the product's main file
 
 
 class IndexStatus(StrEnum):
