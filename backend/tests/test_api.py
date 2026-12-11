@@ -416,3 +416,20 @@ def test_feature_bbox_is_consistent_with_geometry(client):
         )
         lats = np.array([pt[1] for r in rings for pt in r])
         assert s == pytest.approx(lats.min()) and n == pytest.approx(lats.max())
+
+
+def test_serves_built_frontend(tmp_path):
+    static = tmp_path / "static"
+    static.mkdir()
+    (static / "index.html").write_text("<!doctype html><title>UI</title>", encoding="utf-8")
+    app = create_app(Settings(data_dir=tmp_path / "appdata"), static_dir=static)
+    with TestClient(app) as c:
+        assert "<title>UI</title>" in c.get("/").text
+        assert c.get("/api/health").json()["status"] == "ok"
+        assert c.get("/api/nope").status_code == 404
+
+
+def test_explains_missing_frontend(tmp_path):
+    app = create_app(Settings(data_dir=tmp_path / "appdata"), static_dir=tmp_path / "none")
+    with TestClient(app) as c:
+        assert "npm run build" in c.get("/").text
