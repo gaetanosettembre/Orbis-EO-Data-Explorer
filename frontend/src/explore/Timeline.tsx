@@ -28,7 +28,7 @@ export function Timeline({
   dateTo: string
   onRange: (from: string, to: string) => void
 }) {
-  const uid = useId().replace(/:/g, '')
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '') // safe inside url(#...)
   const wrap = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(320)
   const [hover, setHover] = useState<number | null>(null)
