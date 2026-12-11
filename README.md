@@ -38,8 +38,8 @@ npm run dev        # dev server on http://localhost:5173, proxies /api to :8000
 ## Usage (CLI)
 
 ```bash
-uv run orbis sources add PC "/Users/me/Data/PRISMA"          # macOS / local folder
-uv run orbis sources add NAS "\\\\NASCTO\\share\\PRISMA"          # Windows UNC path (no drive letter needed)
+uv run orbis sources add PC "/Users/me/Data/PRISMA"     # macOS / local folder
+uv run orbis sources add NAS \\NASCTO\share\PRISMA       # Windows (cmd/PowerShell): UNC, no drive letter
 uv run orbis scan                    # incremental scan of all enabled sources
 uv run orbis scan --source NAS       # one source only
 uv run orbis scenes                  # list indexed scenes
