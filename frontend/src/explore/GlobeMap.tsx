@@ -26,6 +26,7 @@ type Projection = 'globe' | 'mercator'
 interface Props {
   features: SceneFeature[]
   selected: { id: number; bbox: [number, number, number, number] | null } | null
+  quicklook: { id: number; url: string; corners: [number, number][] } | null
   hoveredId: number | null
   clickPoint: { lon: number; lat: number } | null
   onPointClick: (lon: number, lat: number) => void
@@ -136,7 +137,16 @@ const STYLE: StyleSpecification = {
       source: 'scenes',
       paint: {
         'fill-color': levelColor,
-        'fill-opacity': ['case', state('hover'), 0.3, state('selected'), 0.2, 0.14],
+        'fill-opacity': [
+          'case',
+          state('quicklook'),
+          0,
+          state('hover'),
+          0.3,
+          state('selected'),
+          0.2,
+          0.14,
+        ],
       },
     },
     {
@@ -277,7 +287,28 @@ function tooltipContent(features: SceneFeature['properties'][]): HTMLElement {
   return root
 }
 
-export function GlobeMap({ features, selected, hoveredId, clickPoint, onPointClick }: Props) {
+/** Corners as MapLibre wants them, unwrapped so an image across 180° does not flip. */
+function imageCorners(
+  corners: [number, number][],
+): [[number, number], [number, number], [number, number], [number, number]] {
+  const [lon0] = corners[0]
+  const out = corners.map(([lon, lat]): [number, number] => {
+    let l = lon
+    while (l - lon0 > 180) l -= 360
+    while (l - lon0 < -180) l += 360
+    return [l, lat]
+  })
+  return [out[0], out[1], out[2], out[3]]
+}
+
+export function GlobeMap({
+  features,
+  selected,
+  quicklook,
+  hoveredId,
+  clickPoint,
+  onPointClick,
+}: Props) {
   const container = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MapLibreMap | null>(null)
   const loaded = useRef(false)
@@ -452,6 +483,31 @@ export function GlobeMap({ features, selected, hoveredId, clickPoint, onPointCli
   }, [hoveredId])
 
   // Marker at the clicked point.
+  // The selected scene's quicklook, placed by its corners, under the footprint outlines.
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !quicklook) return
+    const run = () => {
+      const url = new URL(quicklook.url, document.baseURI).href
+      const coordinates = imageCorners(quicklook.corners)
+      map.addSource('quicklook', { type: 'image', url, coordinates })
+      map.addLayer(
+        { id: 'quicklook', type: 'raster', source: 'quicklook', paint: { 'raster-fade-duration': 0 } },
+        'scenes-fill',
+      )
+      setSceneState(map, quicklook.id, { quicklook: true })
+    }
+    if (loaded.current) run()
+    else map.once('load', run)
+    return () => {
+      map.off('load', run)
+      if (mapRef.current !== map) return // the map itself is being removed
+      setSceneState(map, quicklook.id, { quicklook: false })
+      if (map.getLayer('quicklook')) map.removeLayer('quicklook')
+      if (map.getSource('quicklook')) map.removeSource('quicklook')
+    }
+  }, [quicklook])
+
   useEffect(() => {
     const map = mapRef.current
     markerRef.current?.remove()

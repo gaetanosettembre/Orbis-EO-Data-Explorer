@@ -755,6 +755,32 @@ input[type='radio'] {
   color: var(--ink-2);
 }
 
+.preview {
+  margin: 0 0 18px;
+}
+.preview img {
+  display: block;
+  width: 100%;
+  max-height: 320px;
+  object-fit: contain;
+  border-radius: 8px;
+  background:
+    repeating-conic-gradient(rgba(255, 255, 255, 0.04) 0 25%, transparent 0 50%) 0 0 / 16px 16px,
+    var(--night);
+}
+.preview figcaption {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-top: 6px;
+  font-size: var(--t-xs);
+  color: var(--ink-3);
+}
+.preview .check {
+  color: var(--ink-2);
+}
+
 .facts {
   display: grid;
   grid-template-columns: max-content 1fr;

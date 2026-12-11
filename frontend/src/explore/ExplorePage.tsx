@@ -32,6 +32,7 @@ type PointQuery = {
 }
 
 const FILTERS_KEY = 'orbis.filters'
+const QUICKLOOK_KEY = 'orbis.showQuicklook'
 
 function loadFilters(): Filters {
   try {
@@ -178,9 +179,24 @@ export function ExplorePage({ sceneParam, dataVersion, canReveal }: Props) {
     navigate('explore', { scene: String(f.id) })
   }, [])
 
+  const [showQuicklook, setShowQuicklook] = useState(
+    () => localStorage.getItem(QUICKLOOK_KEY) !== 'off',
+  )
+  const toggleQuicklook = useCallback((on: boolean) => {
+    setShowQuicklook(on)
+    localStorage.setItem(QUICKLOOK_KEY, on ? 'on' : 'off')
+  }, [])
+
   const selected = useMemo(
     () => (detail ? { id: detail.id, bbox: detail.bbox } : null),
     [detail],
+  )
+  const quicklook = useMemo(
+    () =>
+      showQuicklook && detail?.quicklook_url && detail.quicklook_corners?.length === 4
+        ? { id: detail.id, url: detail.quicklook_url, corners: detail.quicklook_corners }
+        : null,
+    [detail, showQuicklook],
   )
   const noGeometry = features.filter((f) => !f.geometry).length
 
@@ -190,6 +206,8 @@ export function ExplorePage({ sceneParam, dataVersion, canReveal }: Props) {
       <SceneDetail
         scene={detail}
         canReveal={canReveal}
+        showQuicklook={showQuicklook}
+        onToggleQuicklook={toggleQuicklook}
         backLabel={point ? 'Back to scenes at this point' : 'Back to results'}
         onBack={() => {
           navigate('explore')
@@ -302,6 +320,7 @@ export function ExplorePage({ sceneParam, dataVersion, canReveal }: Props) {
         <GlobeMap
           features={features}
           selected={selected}
+          quicklook={quicklook}
           hoveredId={hoveredId}
           clickPoint={point}
           onPointClick={onPointClick}

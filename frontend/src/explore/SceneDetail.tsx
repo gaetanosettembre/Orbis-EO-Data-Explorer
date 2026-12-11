@@ -80,16 +80,60 @@ function formatValue(v: unknown): string {
   return JSON.stringify(v)
 }
 
+function Preview({
+  scene,
+  showOnMap,
+  onToggle,
+}: {
+  scene: Detail
+  showOnMap: boolean
+  onToggle: (on: boolean) => void
+}) {
+  const [failed, setFailed] = useState(false)
+  if (!scene.quicklook_url || failed) return null
+  const placeable = scene.quicklook_corners?.length === 4
+  return (
+    <figure className="preview">
+      <img
+        src={scene.quicklook_url}
+        alt={`True-colour preview of ${scene.product_id}`}
+        onError={() => {
+          setFailed(true)
+        }}
+      />
+      <figcaption>
+        <span>True-colour preview</span>
+        {placeable && (
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={showOnMap}
+              onChange={(e) => {
+                onToggle(e.target.checked)
+              }}
+            />
+            Show on map
+          </label>
+        )}
+      </figcaption>
+    </figure>
+  )
+}
+
 export function SceneDetail({
   scene,
   canReveal,
   onBack,
   backLabel,
+  showQuicklook,
+  onToggleQuicklook,
 }: {
   scene: Detail
   canReveal: boolean
   onBack: () => void
   backLabel: string
+  showQuicklook: boolean
+  onToggleQuicklook: (on: boolean) => void
 }) {
   const props = Object.entries(scene.properties).sort(([a], [b]) => a.localeCompare(b))
   return (
@@ -110,6 +154,13 @@ export function SceneDetail({
           <CopyButton text={scene.product_id} label="Copy ID" className="btn small" />
         </div>
       </header>
+
+      <Preview
+        key={scene.id}
+        scene={scene}
+        showOnMap={showQuicklook}
+        onToggle={onToggleQuicklook}
+      />
 
       <dl className="facts">
         <dt>Acquisition end</dt>

@@ -76,6 +76,9 @@ export interface SceneDetail {
   bbox: [number, number, number, number] | null
   properties: Record<string, unknown>
   updated_at: string
+  quicklook_url: string | null
+  /** [lon, lat] of the preview's top-left, top-right, bottom-right, bottom-left corners. */
+  quicklook_corners: [number, number][] | null
   locations: Location[]
   duplicate: boolean
   mixed_containers: boolean
