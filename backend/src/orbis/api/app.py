@@ -18,6 +18,7 @@ from orbis.config import Settings, load_settings
 from orbis.db import connect
 from orbis.scan_manager import ScanManager
 from orbis.store import sync_config_sources
+from orbis.watcher import Watcher
 
 log = logging.getLogger(__name__)
 
@@ -43,10 +44,13 @@ def create_app(settings: Settings | None = None, static_dir: Path | None = STATI
         finally:
             conn.close()
         app.state.scans = ScanManager(settings.db_path, settings.cache_dir)
+        app.state.watcher = Watcher(app.state.scans, settings.watch_interval_minutes)
+        app.state.watcher.start()
         log.info("started", extra={"data_dir": str(settings.data_dir), "host": settings.host})
         try:
             yield
         finally:
+            app.state.watcher.stop()
             app.state.scans.shutdown()
 
     app = FastAPI(

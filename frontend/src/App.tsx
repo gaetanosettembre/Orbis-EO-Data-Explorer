@@ -86,7 +86,12 @@ export default function App() {
           />
         )}
         {route.page === 'sources' && (
-          <SourcesPage scan={status} dataVersion={dataVersion} onScanRequested={poke} />
+          <SourcesPage
+            scan={status}
+            dataVersion={dataVersion}
+            onScanRequested={poke}
+            watchInterval={health?.watch_interval_minutes ?? null}
+          />
         )}
         {route.page === 'duplicates' && <DuplicatesPage dataVersion={dataVersion} />}
         {route.page === 'errors' && <ErrorsPage dataVersion={dataVersion} />}

@@ -164,6 +164,7 @@ export interface Health {
   scenes: number
   client_is_local: boolean
   lan_exposed: boolean
+  watch_interval_minutes: number
 }
 
 export interface Filters {

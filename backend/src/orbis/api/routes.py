@@ -64,6 +64,7 @@ def health(request: Request, conn: Conn) -> dict:
         "scenes": conn.execute("SELECT COUNT(*) FROM scenes").fetchone()[0],
         "client_is_local": client_is_local(request),
         "lan_exposed": not is_loopback(request.app.state.settings.host),
+        "watch_interval_minutes": request.app.state.settings.watch_interval_minutes,
     }
 
 

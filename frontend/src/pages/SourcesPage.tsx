@@ -9,6 +9,7 @@ interface Props {
   scan: ScanStatus | null
   dataVersion: number
   onScanRequested: () => void
+  watchInterval: number | null
 }
 
 function errorText(e: unknown): string {
@@ -117,7 +118,7 @@ function SourceForm({
             setWatch(e.target.checked)
           }}
         />
-        Watch for new files
+        Rescan automatically
       </label>
       <div className="form-actions">
         <button type="submit" className="btn primary" disabled={busy}>
@@ -134,7 +135,14 @@ function SourceForm({
   )
 }
 
-export function SourcesPage({ scan, dataVersion, onScanRequested }: Props) {
+function watchNote(minutes: number | null): string {
+  if (minutes === null) return ''
+  if (minutes <= 0) return ' Automatic rescans are turned off in config.toml.'
+  const every = minutes === 1 ? 'every minute' : `every ${String(minutes)} minutes`
+  return ` Folders with "Rescan automatically" are checked ${every}; only new or changed files are read.`
+}
+
+export function SourcesPage({ scan, dataVersion, onScanRequested, watchInterval }: Props) {
   const [sources, setSources] = useState<Source[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [editing, setEditing] = useState<number | null>(null)
@@ -223,7 +231,7 @@ export function SourcesPage({ scan, dataVersion, onScanRequested }: Props) {
         />
         <p className="hint">
           On Windows, network shares work directly as \\server\share\folder; no drive letter is
-          needed. The watcher is best kept for local folders.
+          needed.{watchNote(watchInterval)}
         </p>
       </section>
 
@@ -283,7 +291,7 @@ export function SourcesPage({ scan, dataVersion, onScanRequested }: Props) {
                         </a>
                       )}
                       <span>Last scan: {formatWhen(s.last_scan_at)}</span>
-                      {s.watch && <span>Watching for new files</span>}
+                      {s.watch && <span>Rescans automatically</span>}
                     </div>
                     {queued && <p className="scan-line">Waiting to scan…</p>}
                     {last && <ScanLine p={last} />}

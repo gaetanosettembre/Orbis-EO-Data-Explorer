@@ -207,6 +207,9 @@ class HealthOut(BaseModel):
         description="True when the browser runs on the server machine ('Open folder' works)"
     )
     lan_exposed: bool = Field(description="True when the server listens beyond localhost")
+    watch_interval_minutes: float = Field(
+        description="How often sources marked 'watch' are rescanned; 0 means never"
+    )
 
 
 class Message(BaseModel):

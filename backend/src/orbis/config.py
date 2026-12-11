@@ -10,6 +10,9 @@ variable, then the per-user data directory (``%LOCALAPPDATA%\\Orbis`` on Windows
     host = "127.0.0.1"   # "0.0.0.0" exposes the app on the LAN WITHOUT authentication
     port = 8000
 
+    [watch]
+    interval_minutes = 10   # how often folders marked "watch" are rescanned; 0 turns it off
+
     [[sources]]
     name = "NAS"
     path = '\\\\NASCTO\\share\\PRISMA'
@@ -50,6 +53,7 @@ class Settings:
     port: int = 8000
     sources: tuple[SourceConfig, ...] = field(default_factory=tuple)
     config_path: Path | None = None
+    watch_interval_minutes: float = 10.0
 
     @property
     def db_path(self) -> Path:
@@ -89,6 +93,13 @@ def load_settings(
         raise ConfigError(f"cannot read {config_path}: {exc}") from exc
 
     server = raw.get("server", {})
+    watch = raw.get("watch", {})
+    try:
+        watch_interval = float(watch.get("interval_minutes", 10))
+    except (TypeError, ValueError) as exc:
+        raise ConfigError(f"{config_path}: watch.interval_minutes must be a number") from exc
+    if watch_interval < 0:
+        raise ConfigError(f"{config_path}: watch.interval_minutes cannot be negative")
     sources = []
     for i, item in enumerate(raw.get("sources", [])):
         try:
@@ -109,4 +120,5 @@ def load_settings(
         port=int(server.get("port", 8000)),
         sources=tuple(sources),
         config_path=config_path,
+        watch_interval_minutes=watch_interval,
     )
