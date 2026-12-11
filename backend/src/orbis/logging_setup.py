@@ -5,7 +5,12 @@ from __future__ import annotations
 import logging
 import sys
 
-_STANDARD_ATTRS = set(vars(logging.makeLogRecord({}))) | {"message", "asctime", "taskName"}
+_STANDARD_ATTRS = set(vars(logging.makeLogRecord({}))) | {
+    "message",
+    "asctime",
+    "taskName",
+    "color_message",  # uvicorn duplicate of the message with ANSI colours
+}
 
 
 class KeyValueFormatter(logging.Formatter):

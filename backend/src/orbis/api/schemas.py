@@ -1,0 +1,213 @@
+"""Pydantic models documenting the API (OpenAPI at /api/docs)."""
+
+from __future__ import annotations
+
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field
+
+
+class SourceIn(BaseModel):
+    name: str = Field(min_length=1, examples=["NAS"])
+    root_path: str = Field(min_length=1, examples=[r"\\NASCTO\share\PRISMA"])
+    watch: bool = False
+    enabled: bool = True
+
+
+class SourcePatch(BaseModel):
+    name: str | None = Field(default=None, min_length=1)
+    root_path: str | None = Field(default=None, min_length=1)
+    watch: bool | None = None
+    enabled: bool | None = None
+
+
+class SourceOut(BaseModel):
+    id: int
+    name: str
+    root_path: str
+    enabled: bool
+    watch: bool
+    origin: Literal["user", "config"]
+    reachable: bool | None
+    last_scan_at: str | None
+    n_locations: int = 0
+    n_missing: int = 0
+    n_errors: int = 0
+
+
+class ScanRequest(BaseModel):
+    source_ids: list[int] | None = Field(
+        default=None, description="Sources to scan; omit to scan all enabled sources"
+    )
+
+
+class ScanProgressOut(BaseModel):
+    source_id: int
+    source_name: str
+    scan_run_id: int | None
+    status: Literal["running", "done", "unreachable", "failed", "cancelled"]
+    files_seen: int
+    candidates: int
+    indexed: int
+    skipped: int
+    missing: int
+    errors: int
+    current_path: str | None
+    message: str | None
+    started_at: str
+    finished_at: str | None
+
+
+class ScanStatusOut(BaseModel):
+    running: bool
+    current: ScanProgressOut | None
+    queued_source_ids: list[int]
+    recent: list[ScanProgressOut]
+
+
+class ScanRunOut(BaseModel):
+    id: int
+    source_id: int | None
+    source: str | None
+    started_at: str
+    finished_at: str | None
+    status: str
+    files_seen: int
+    candidates: int
+    indexed: int
+    skipped: int
+    missing: int
+    errors: int
+    message: str | None
+
+
+class SceneProperties(BaseModel):
+    id: int
+    product_id: str
+    mission: str
+    platform: str | None
+    product_level: str | None
+    processing: str | None
+    datetime_start: str | None
+    datetime_end: str | None
+    cloud_cover: float | None
+    geometry_source: Literal["footprint", "bbox", "none"]
+    n_locations: int
+    n_reachable: int
+    reachable: bool
+    duplicate: bool
+    mixed_containers: bool = Field(description="Same stem stored with different extensions")
+    sources: list[str]
+
+
+class SceneFeature(BaseModel):
+    type: Literal["Feature"] = "Feature"
+    id: int
+    geometry: dict[str, Any] | None
+    bbox: list[float] | None
+    properties: SceneProperties
+
+
+class SceneCollection(BaseModel):
+    type: Literal["FeatureCollection"] = "FeatureCollection"
+    numberMatched: int = Field(description="Number of scenes matching the filters")
+    features: list[SceneFeature]
+
+
+class LocationOut(BaseModel):
+    id: int
+    source_id: int
+    source: str
+    path: str
+    rel_path: str
+    container: Literal["he5", "zip"]
+    size: int
+    mtime: float
+    index_status: Literal["ok", "error"]
+    index_message: str | None
+    missing: bool
+    source_reachable: bool
+    reachable: bool
+    first_seen_at: str
+    last_seen_at: str
+
+
+class SceneDetail(BaseModel):
+    id: int
+    product_id: str
+    mission: str
+    reader: str
+    platform: str | None
+    instrument: str | None
+    product_level: str | None
+    processing: str | None
+    datetime_start: str | None
+    datetime_end: str | None
+    cloud_cover: float | None
+    geometry_source: Literal["footprint", "bbox", "none"]
+    geometry: dict[str, Any] | None
+    bbox: list[float] | None
+    properties: dict[str, Any]
+    updated_at: str
+    locations: list[LocationOut]
+    duplicate: bool
+    mixed_containers: bool
+    reachable: bool
+
+
+class DuplicateLocation(BaseModel):
+    path: str
+    container: str
+    source: str
+    missing: bool
+    reachable: bool
+
+
+class DuplicateGroup(BaseModel):
+    scene_id: int
+    product_id: str
+    mixed_containers: bool
+    locations: list[DuplicateLocation]
+
+
+class ScanErrorOut(BaseModel):
+    id: int
+    scan_run_id: int | None
+    source_id: int | None
+    source: str | None
+    path: str
+    kind: str
+    message: str
+    created_at: str
+
+
+class LevelFacet(BaseModel):
+    mission: str
+    level: str
+    count: int
+
+
+class FacetsOut(BaseModel):
+    missions: list[str]
+    levels: list[LevelFacet]
+    date_min: str | None
+    date_max: str | None
+    total: int
+    unknown_cloud: int
+    no_geometry: int
+
+
+class HealthOut(BaseModel):
+    status: Literal["ok"]
+    app: str
+    version: str
+    schema_version: int
+    scenes: int
+    client_is_local: bool = Field(
+        description="True when the browser runs on the server machine ('Open folder' works)"
+    )
+    lan_exposed: bool = Field(description="True when the server listens beyond localhost")
+
+
+class Message(BaseModel):
+    detail: str

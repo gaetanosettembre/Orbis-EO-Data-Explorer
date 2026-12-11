@@ -17,6 +17,10 @@ class StoreError(ValueError):
     pass
 
 
+class NotFoundError(StoreError):
+    pass
+
+
 # -- sources -------------------------------------------------------------------------------
 
 
@@ -110,14 +114,14 @@ def update_source(
 def get_source(conn: sqlite3.Connection, source_id: int) -> Source:
     row = conn.execute("SELECT * FROM sources WHERE id = ?", (source_id,)).fetchone()
     if row is None:
-        raise StoreError(f"no source with id {source_id}")
+        raise NotFoundError(f"no source with id {source_id}")
     return Source.from_row(row)
 
 
 def get_source_by_name(conn: sqlite3.Connection, name: str) -> Source:
     row = conn.execute("SELECT * FROM sources WHERE name = ?", (name,)).fetchone()
     if row is None:
-        raise StoreError(f"no source named {name!r}")
+        raise NotFoundError(f"no source named {name!r}")
     return Source.from_row(row)
 
 

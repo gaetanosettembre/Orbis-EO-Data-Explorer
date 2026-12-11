@@ -18,15 +18,16 @@ def utcnow() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
 
 
-def connect(db_path: Path) -> sqlite3.Connection:
-    """Open the index database and bring the schema up to date."""
+def connect(db_path: Path, *, run_migrations: bool = True) -> sqlite3.Connection:
+    """Open the index database and (by default) bring the schema up to date."""
     db_path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(db_path, timeout=30, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute("PRAGMA journal_mode = WAL")
     conn.execute("PRAGMA synchronous = NORMAL")
-    migrate(conn)
+    if run_migrations:
+        migrate(conn)
     return conn
 
 

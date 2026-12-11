@@ -6,6 +6,7 @@ import argparse
 import sqlite3
 import sys
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
 
 from orbis import __version__
@@ -158,11 +159,25 @@ def cmd_errors(settings: Settings, args: argparse.Namespace) -> int:
 
 
 def cmd_serve(settings: Settings, args: argparse.Namespace) -> int:
-    print(
-        f"{APP_NAME} web server arrives in Phase 2 (would bind {args.host or settings.host}:"
-        f"{args.port or settings.port})."
-    )
+    import uvicorn
+
+    from orbis.api.app import create_app
+    from orbis.api.deps import is_loopback
+
+    settings = replace(settings, host=args.host or settings.host, port=args.port or settings.port)
+    if not is_loopback(settings.host):
+        print(
+            f"WARNING: listening on {settings.host}. Anyone on the network can open {APP_NAME} "
+            "without authentication (read-only, but they can see paths, add sources and scan).",
+            file=sys.stderr,
+        )
+    print(f"{APP_NAME} on http://{_display_host(settings.host)}:{settings.port}  (Ctrl+C to stop)")
+    uvicorn.run(create_app(settings), host=settings.host, port=settings.port, log_config=None)
     return 0
+
+
+def _display_host(host: str) -> str:
+    return "127.0.0.1" if host in ("0.0.0.0", "::") else host
 
 
 COMMANDS = {

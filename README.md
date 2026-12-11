@@ -59,6 +59,24 @@ The index lives in the per-user data directory (`%LOCALAPPDATA%\\Orbis` on Windo
 `ORBIS_DATA_DIR` environment variable. Sources can also be declared in `config.toml` in that
 directory (see `backend/src/orbis/config.py`).
 
+## Web server and API
+
+```bash
+uv run orbis serve                   # http://127.0.0.1:8000, API docs at /api/docs
+uv run orbis serve --host 0.0.0.0    # expose on the LAN (see warning below)
+```
+
+The API is documented with OpenAPI at `/api/docs`. Main endpoints: `/api/sources` (CRUD),
+`/api/scans` (start, `/status`, `/cancel`, `/runs`), `/api/scenes` (GeoJSON
+FeatureCollection with filters `mission`, `level`, `date_from`, `date_to`, `cloud_min`,
+`cloud_max`, `include_unknown_cloud`, `source`, `reachability`, `q`), `/api/scenes/at?lon=&lat=`,
+`/api/scenes/{id}`, `/api/duplicates`, `/api/errors`, `/api/facets`, `/api/health`.
+
+> **No authentication.** By default Orbis listens on `127.0.0.1` only. Binding to `0.0.0.0`
+> (`--host` or `[server] host` in `config.toml`) lets anyone on the network open it, see file
+> paths, add sources and start scans. Scanned folders are never modified either way.
+> "Open containing folder" only works for a browser running on the server machine.
+
 ## Repository layout
 
 ```text
