@@ -47,6 +47,13 @@ Add each folder that contains products: a local folder (`/Users/me/Data/PRISMA`,
 
 - Scans are incremental: files whose name, size and modification time have not changed are
   skipped, so a rescan of a large archive takes seconds.
+- Snapshot and recycle-bin folders are skipped, so a share added from its root is indexed
+  once: `#snapshot` and `#recycle` (Synology), `@Recently-Snapshot` and `@Recycle` (QNAP),
+  `~snapshot` and `.snapshot` (NetApp), `.zfs` (TrueNAS), `@GMT-…` shadow copies,
+  `$RECYCLE.BIN`, and any folder whose name starts with a dot.
+- Sources cannot overlap: a folder that is the same as another source's, or inside it, or
+  around it, is refused, because its products would be indexed twice. A mapped drive counts
+  as its share, so `S:\` and `\\NASCTO\share` are the same folder when S: is mapped there.
 - **Rescan automatically** queues a rescan of that folder every 10 minutes while Orbis runs
   (see [Settings](#settings-configtoml)). Use it for folders where new products arrive.
 - **Check connection** tells you whether a network share can be reached right now. If a
@@ -164,6 +171,7 @@ Terminal window that keeps Orbis running.
 | Symptom | What to do |
 |---|---|
 | A NAS source shows *not reachable* | Open the share in Explorer or Finder first (this also stores your credentials), then press **Check connection**. On Windows use the UNC path, not a mapped drive letter: drive letters are per session and are not visible to an Orbis started at login. |
+| *The index is busy* when saving a change | Another write was in progress, usually a scan. Try again a few seconds later. |
 | The globe has no imagery, only coastlines | The map imagery comes from the internet (EOX and OpenStreetMap). Without a connection Orbis shows a built-in outline map; everything else works. |
 | A product is listed under **Errors** | The file is usually incomplete or damaged: compare its size with the original, or download it again. Rescan afterwards. |
 | A `.zip` product is slow to scan | Compressed archives are unpacked temporarily in the data folder to be read, then deleted. This needs free space about the size of one product. |

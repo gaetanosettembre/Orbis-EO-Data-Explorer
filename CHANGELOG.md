@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- **Snapshots are no longer indexed.** Scanning a NAS share from its root skipped Synology's
+  `#snapshot` but went through QNAP's `@Recently-Snapshot`, so every snapshot added another
+  copy of each product. Snapshot and recycle-bin folders of QNAP, NetApp, TrueNAS and Samba
+  shadow copies are now skipped too, whatever their capitalisation.
+- **Overlapping sources are refused.** A source folder that is the same as another source's,
+  inside it or around it is refused with the reason, also when one is typed as a mapped
+  drive (`S:\`) and the other as its UNC path.
+- **Changes during a scan.** Adding or editing a source while a NAS scan ran could fail with
+  *500 Internal Server Error* (the scan kept the index locked for minutes). The scan now
+  saves after each file, and if the index is still busy the server answers *503* with a
+  message to try again.
+
 ## 0.2.0
 
 First downloadable release.

@@ -1,5 +1,6 @@
 import os
 import shutil
+import sqlite3
 import sys
 import time
 import zipfile
@@ -7,7 +8,9 @@ import zipfile
 import pytest
 
 from conftest import snapshot_tree
-from orbis.scanner import Scanner
+from enmap_fixtures import write_enmap_product, zip_product
+from orbis.readers import get_reader
+from orbis.scanner import Scanner, is_excluded_dir
 from orbis.store import add_source, duplicate_groups
 from prisma_fixtures import prisma_name, write_corrupt, write_prisma_he5, zip_file
 
@@ -212,3 +215,106 @@ def test_scan_all_skips_disabled_sources(conn, cache_dir, mixed_source, tmp_path
     add_source(conn, "Off", str(tmp_path / "nowhere"), enabled=False)
     results = Scanner(conn, cache_dir=cache_dir).scan_all()
     assert [r.source_name for r in results] == ["PC"]
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "#snapshot",
+        "#SNAPSHOT",
+        "@Recently-Snapshot",
+        "@recently-snapshot",
+        "~snapshot",
+        "@GMT-2026.06.01-00.00.00",
+        "@gmt-2026.06.01-00.00.00",
+        ".snapshot",
+        ".snapshots",
+        ".zfs",
+        "#recycle",
+        "@Recycle",
+        "$RECYCLE.BIN",
+        "$Recycle.Bin",
+        "RECYCLER",
+        "@eaDir",
+        "@tmp",
+        "@sharebin",
+        "@__thumb",
+        ".@__thumb",
+        "System Volume Information",
+        "lost+found",
+        "__MACOSX",
+    ],
+)
+def test_snapshot_recycle_and_system_folders_are_excluded(name):
+    assert is_excluded_dir(name)
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["HYSPEC", "PRISMA L1-L2", "snapshot", "Snapshots 2026", "recycle", "@GMT-2026", "tmp"],
+)
+def test_ordinary_folders_are_scanned(name):
+    assert not is_excluded_dir(name)
+
+
+def test_snapshot_and_recycle_copies_are_not_indexed(conn, cache_dir, tmp_path):
+    """A NAS share seen from its root: only the live copy of each product is indexed."""
+    root = tmp_path / "share"
+    product = write_prisma_he5(root / "HYSPEC" / f"{L1}.he5", "L1")
+    for folder in (
+        "@Recently-Snapshot/GMT+01_2026-06-01_0000/HYSPEC",  # QNAP
+        "#SNAPSHOT/GMT+02_2026-07-01/HYSPEC",  # Synology, other case
+        "~snapshot/hourly.0/HYSPEC",  # NetApp
+        "@GMT-2026.06.01-00.00.00/HYSPEC",  # Samba shadow copies
+        ".zfs/snapshot/auto-2026-06-01/HYSPEC",  # TrueNAS
+        "@Recycle",  # QNAP
+        "#recycle/HYSPEC",  # Synology
+        "$Recycle.Bin/S-1-5-21-1",  # Windows, as it is spelled on disk
+    ):
+        copy = root / folder / f"{L1}.he5"
+        copy.parent.mkdir(parents=True)
+        shutil.copy2(product, copy)
+    write_prisma_he5(root / "Snapshots 2026" / f"{L2C}.he5", "L2C")  # an ordinary folder
+
+    result = Scanner(conn, cache_dir=cache_dir).scan_source(add_source(conn, "NAS", str(root)))
+
+    assert result.status == "done" and result.errors == 0
+    assert set(_locations(conn)) == {f"HYSPEC/{L1}.he5", f"Snapshots 2026/{L2C}.he5"}
+    assert duplicate_groups(conn) == []
+
+
+def test_no_write_lock_is_held_while_files_are_read(
+    conn, cache_dir, mixed_source, tmp_path, monkeypatch
+):
+    """Reading a product can take seconds over a NAS; the API must be able to write meanwhile."""
+    # A zip with a name no reader knows: it is looked inside, and that is recorded, mid-walk.
+    zip_product(write_enmap_product(tmp_path / "build"), mixed_source / "download.zip")
+    db_path = conn.execute("PRAGMA database_list").fetchone()["file"]
+    other = sqlite3.connect(db_path, timeout=0, isolation_level=None)
+    reads: list[tuple[str, bool]] = []
+
+    def watch(reader_name: str) -> None:
+        reader = get_reader(reader_name)
+        original = reader.read_metadata
+
+        def read_metadata(path, ctx):
+            reads.append((path.name, conn.in_transaction))
+            other.execute("BEGIN IMMEDIATE")  # what any write by the API needs; fails if locked
+            other.execute("ROLLBACK")
+            return original(path, ctx)
+
+        monkeypatch.setattr(reader, "read_metadata", read_metadata)
+
+    watch("prisma")
+    watch("enmap")
+    try:
+        result = Scanner(conn, cache_dir=cache_dir, quicklook_dir=tmp_path / "ql").scan_source(
+            add_source(conn, "PC", str(mixed_source))
+        )
+    finally:
+        other.close()
+
+    assert result.status == "done" and result.indexed == 6
+    assert len(reads) == 6 and "download.zip" in {name for name, _ in reads}
+    assert [name for name, open_tx in reads if open_tx] == []
+    assert conn.execute("SELECT COUNT(*) FROM scenes WHERE quicklook IS NOT NULL").fetchone()[0]

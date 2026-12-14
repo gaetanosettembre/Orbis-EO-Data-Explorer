@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import logging
+import sqlite3
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from orbis import __version__
@@ -32,6 +33,34 @@ _NO_UI = f"""<!doctype html><meta charset="utf-8"><title>{APP_NAME}</title>
 <p>The web interface has not been built yet. Run <code>npm install</code> and
 <code>npm run build</code> in the <code>frontend</code> folder, then restart.</p>
 <p>The API documentation is at <a href="/api/docs">/api/docs</a>.</p></body>"""
+
+
+#: Primary result codes for "another connection holds the lock" (extended codes share them).
+_SQLITE_BUSY, _SQLITE_LOCKED = 5, 6
+BUSY_MESSAGE = "The index is busy, most likely with a scan. Try again in a few seconds."
+BUSY_RETRY_AFTER_SECONDS = 5
+
+
+def is_database_busy(exc: sqlite3.Error) -> bool:
+    """True when SQLite gave up waiting for a lock held by another connection."""
+    code = getattr(exc, "sqlite_errorcode", None)
+    if code is not None:
+        return code & 0xFF in (_SQLITE_BUSY, _SQLITE_LOCKED)
+    return "locked" in str(exc) or "busy" in str(exc)
+
+
+async def _database_error(request: Request, exc: Exception) -> JSONResponse:
+    """A busy index is a temporary state: answer 503 so the client can retry, not 500."""
+    if not (isinstance(exc, sqlite3.OperationalError) and is_database_busy(exc)):
+        raise exc  # a real failure: logged with its traceback and answered with 500
+    log.warning(
+        "index busy", extra={"method": request.method, "path": request.url.path, "error": str(exc)}
+    )
+    return JSONResponse(
+        {"detail": BUSY_MESSAGE},
+        status_code=503,
+        headers={"Retry-After": str(BUSY_RETRY_AFTER_SECONDS)},
+    )
 
 
 def create_app(settings: Settings | None = None, static_dir: Path | None = STATIC_DIR) -> FastAPI:
@@ -64,6 +93,7 @@ def create_app(settings: Settings | None = None, static_dir: Path | None = STATI
         lifespan=lifespan,
     )
     app.state.settings = settings
+    app.add_exception_handler(sqlite3.OperationalError, _database_error)
     # Compresses the UI bundle and the offline basemap; also large scene lists over the LAN.
     app.add_middleware(GZipMiddleware, minimum_size=1024)
     app.include_router(router)

@@ -1,4 +1,6 @@
+import os
 import sqlite3
+import sys
 import zipfile
 
 import pytest
@@ -33,7 +35,7 @@ def test_source_crud(conn, tmp_path):
     s = add_source(conn, "PC", str(tmp_path))
     assert s.origin == "user" and s.reachable is None
     with pytest.raises(StoreError, match="already exists"):
-        add_source(conn, "PC", str(tmp_path))
+        add_source(conn, "PC", str(tmp_path.parent / "elsewhere"))
     with pytest.raises(StoreError, match="absolute"):
         add_source(conn, "Rel", "relative/path")
     with pytest.raises(StoreError, match="empty"):
@@ -42,6 +44,51 @@ def test_source_crud(conn, tmp_path):
     assert s2.name == "Laptop" and s2.watch
     remove_source(conn, s.id)
     assert list_sources(conn) == []
+
+
+def test_overlapping_sources_are_refused(conn, tmp_path):
+    """The same files reached through two sources would each look like a duplicate."""
+    nas = tmp_path / "nas"
+    add_source(conn, "NAS", str(nas))
+    with pytest.raises(StoreError, match="same folder as source 'NAS'"):
+        add_source(conn, "Again", str(nas) + os.sep)
+    with pytest.raises(StoreError, match="same folder"):
+        add_source(conn, "Dots", str(nas / "PRISMA" / ".."))
+    with pytest.raises(StoreError, match="inside the folder of source 'NAS'"):
+        add_source(conn, "Sub", str(nas / "PRISMA"))
+    with pytest.raises(StoreError, match="contains the folder of source 'NAS'"):
+        add_source(conn, "Parent", str(tmp_path))
+    other = add_source(conn, "NAS2", str(tmp_path / "nas2"))  # a sibling sharing a prefix
+    with pytest.raises(StoreError, match="inside"):
+        update_source(conn, other.id, root_path=str(nas / "PRISMA"))
+    assert update_source(conn, other.id, name="Archive", watch=True).name == "Archive"
+    assert [s.name for s in list_sources(conn)] == ["Archive", "NAS"]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows drive letters and UNC paths")
+def test_overlap_ignores_case_and_sees_through_mapped_drives(conn, monkeypatch):
+    import orbis.store as store
+
+    real = store._mapped_drive_target
+    monkeypatch.setattr(
+        store,
+        "_mapped_drive_target",
+        lambda p: "\\\\NASCTO\\dev_unibap" + p[2:] if p[:2].upper() == "S:" else real(p),
+    )
+    add_source(conn, "NAS", r"\\nascto\DEV_UNIBAP\HYSPEC")
+    with pytest.raises(StoreError, match="contains the folder of source 'NAS'"):
+        add_source(conn, "Drive", "S:\\")
+    with pytest.raises(StoreError, match="same folder"):
+        add_source(conn, "Upper", r"\\NASCTO\dev_unibap\hyspec\\")
+    add_source(conn, "Other", r"S:\Other")
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows drive letters")
+def test_local_drive_letters_are_kept():
+    from orbis.store import _mapped_drive_target
+
+    assert _mapped_drive_target("C:\\Data") == "C:\\Data"
+    assert _mapped_drive_target(r"\\NAS\share") == r"\\NAS\share"
 
 
 def test_unc_paths_are_accepted(conn):
@@ -95,6 +142,23 @@ watch = true
     sources = {s.name: s for s in list_sources(conn)}
     assert set(sources) == {"NAS", "Local"}
     assert sources["Local"].watch and sources["Local"].origin == "config"
+    conn.close()
+
+
+def test_overlapping_config_source_is_skipped(tmp_path, caplog):
+    data = tmp_path / "data"
+    data.mkdir()
+    top, inner = (tmp_path / "share").as_posix(), (tmp_path / "share" / "PRISMA").as_posix()
+    (data / "config.toml").write_text(
+        f"[[sources]]\nname = 'Share'\npath = '{top}'\n\n"
+        f"[[sources]]\nname = 'Inner'\npath = '{inner}'\n",
+        encoding="utf-8",
+    )
+    settings = load_settings(data)
+    conn = connect(settings.db_path)
+    sync_config_sources(conn, settings)  # starts anyway
+    assert [s.name for s in list_sources(conn)] == ["Share"]
+    assert "config source skipped" in caplog.text
     conn.close()
 
 

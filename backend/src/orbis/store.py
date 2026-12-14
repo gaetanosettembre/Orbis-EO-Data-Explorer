@@ -2,16 +2,22 @@
 
 from __future__ import annotations
 
+import ctypes
 import json
+import logging
+import os
 import sqlite3
+import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePath
 from typing import Any
 
 from orbis.config import Settings
 from orbis.db import utcnow
 from orbis.models import FileLocation, GeometrySource, IndexStatus, SceneRecord
+
+log = logging.getLogger(__name__)
 
 
 class StoreError(ValueError):
@@ -62,6 +68,63 @@ def _validate_source(name: str, root_path: str) -> tuple[str, str]:
     return name, str(path)
 
 
+#: WNetGetConnectionW results that still name the share: connected, or remembered but not
+#: reconnected yet (a mapped drive Explorer has not opened since logon).
+_WNET_NAMED = (0, 1201)  # NO_ERROR, ERROR_CONNECTION_UNAVAIL
+
+
+def _mapped_drive_target(path: str) -> str:
+    """On Windows, ``S:\\x`` -> ``\\\\server\\share\\x`` when S: is a mapped network drive.
+
+    Only the session's table of drive mappings is read; the share itself is not contacted, so
+    this is instant even when the NAS is offline. Elsewhere the path comes back unchanged.
+    """
+    if sys.platform != "win32":
+        return path
+    drive, rest = os.path.splitdrive(path)
+    if len(drive) != 2 or drive[1] != ":":
+        return path
+    remote = ctypes.create_unicode_buffer(1024)
+    size = ctypes.c_ulong(len(remote))
+    result = ctypes.windll.mpr.WNetGetConnectionW(drive, remote, ctypes.byref(size))
+    if result not in _WNET_NAMED or not remote.value:
+        return path
+    return remote.value.rstrip("\\") + rest
+
+
+def _folder_key(root_path: str) -> tuple[str, ...]:
+    """Path components for comparing source folders (drive mappings and case resolved)."""
+    return PurePath(os.path.normcase(os.path.normpath(_mapped_drive_target(root_path)))).parts
+
+
+def _check_no_overlap(
+    conn: sqlite3.Connection, root_path: str, exclude_id: int | None = None
+) -> None:
+    """Refuse a folder that is, contains or lies inside another source's folder.
+
+    Overlapping sources index the same files twice, and every product would then show up as
+    a duplicate of itself. Mapped drives count as their share: S:\\ and \\\\NAS\\share overlap.
+    """
+    key = _folder_key(root_path)
+    for other in list_sources(conn):
+        if other.id == exclude_id:
+            continue
+        other_key = _folder_key(other.root_path)
+        common = min(len(key), len(other_key))
+        if key[:common] != other_key[:common]:
+            continue
+        if len(key) == len(other_key):
+            relation = "is the same folder as"
+        elif len(key) > len(other_key):
+            relation = "is inside the folder of"
+        else:
+            relation = "contains the folder of"
+        raise StoreError(
+            f"{root_path} {relation} source {other.name!r} ({other.root_path}), so its "
+            "products would be indexed twice. Change or remove that source instead."
+        )
+
+
 def add_source(
     conn: sqlite3.Connection,
     name: str,
@@ -72,6 +135,7 @@ def add_source(
     origin: str = "user",
 ) -> Source:
     name, root_path = _validate_source(name, root_path)
+    _check_no_overlap(conn, root_path)
     try:
         with conn:
             cur = conn.execute(
@@ -95,6 +159,8 @@ def update_source(
 ) -> Source:
     current = get_source(conn, source_id)
     new_name, new_path = _validate_source(name or current.name, root_path or current.root_path)
+    if new_path != current.root_path:
+        _check_no_overlap(conn, new_path, exclude_id=source_id)
     try:
         with conn:
             conn.execute(
@@ -149,12 +215,17 @@ def sync_config_sources(conn: sqlite3.Connection, settings: Settings) -> None:
     """Upsert sources declared in config.toml (matched by name). Never deletes sources."""
     for cfg in settings.sources:
         row = conn.execute("SELECT id FROM sources WHERE name = ?", (cfg.name,)).fetchone()
-        if row is None:
-            add_source(
-                conn, cfg.name, cfg.path, watch=cfg.watch, enabled=cfg.enabled, origin="config"
-            )
-        else:
-            update_source(conn, row["id"], root_path=cfg.path, watch=cfg.watch, enabled=cfg.enabled)
+        try:
+            if row is None:
+                add_source(
+                    conn, cfg.name, cfg.path, watch=cfg.watch, enabled=cfg.enabled, origin="config"
+                )
+            else:
+                update_source(
+                    conn, row["id"], root_path=cfg.path, watch=cfg.watch, enabled=cfg.enabled
+                )
+        except StoreError as exc:  # e.g. overlapping folders: start anyway, say why
+            log.error("config source skipped", extra={"source": cfg.name, "error": str(exc)})
 
 
 # -- scenes and locations ------------------------------------------------------------------

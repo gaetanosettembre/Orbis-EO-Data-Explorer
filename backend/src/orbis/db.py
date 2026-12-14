@@ -13,6 +13,10 @@ log = logging.getLogger(__name__)
 
 _MIGRATION_RE = re.compile(r"^(\d{4})_.+\.sql$")
 
+#: How long a write waits for another connection's write to finish before SQLite gives up
+#: with "database is locked" (the API then answers 503).
+BUSY_TIMEOUT_SECONDS = 30.0
+
 
 def utcnow() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
@@ -21,7 +25,7 @@ def utcnow() -> str:
 def connect(db_path: Path, *, run_migrations: bool = True) -> sqlite3.Connection:
     """Open the index database and (by default) bring the schema up to date."""
     db_path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(db_path, timeout=30, check_same_thread=False)
+    conn = sqlite3.connect(db_path, timeout=BUSY_TIMEOUT_SECONDS, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute("PRAGMA journal_mode = WAL")

@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import sqlite3
 import zipfile
 
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-from orbis.api.app import create_app
+import orbis.db
+from orbis.api.app import create_app, is_database_busy
 from orbis.config import Settings
 from orbis.db import connect
 from orbis.scanner import Scanner
@@ -356,6 +358,60 @@ def test_sources_crud(fresh):
     assert client.delete(f"/api/sources/{src['id']}").status_code == 204
     assert client.delete(f"/api/sources/{src['id']}").status_code == 404
     assert client.get("/api/sources").json() == []
+
+
+def test_overlapping_source_is_refused_with_its_reason(fresh):
+    client, _, tmp = fresh
+    assert (
+        client.post("/api/sources", json={"name": "NAS", "root_path": str(tmp)}).status_code == 201
+    )
+    r = client.post("/api/sources", json={"name": "Sub", "root_path": str(tmp / "PRISMA")})
+    assert r.status_code == 400
+    assert "inside the folder of source 'NAS'" in r.json()["detail"]
+
+
+def test_busy_index_answers_503_then_recovers(fresh, monkeypatch):
+    """While a scan holds the write lock, writes get a clear, retryable 503 and reads work."""
+    client, app, tmp = fresh
+    monkeypatch.setattr(orbis.db, "BUSY_TIMEOUT_SECONDS", 0.05)
+    body = {"name": "PC", "root_path": str(tmp / "data")}
+    holder = sqlite3.connect(app.state.settings.db_path, isolation_level=None)
+    holder.execute("BEGIN IMMEDIATE")
+    try:
+        r = client.post("/api/sources", json=body)
+        assert client.get("/api/sources").status_code == 200  # readers are never blocked
+    finally:
+        holder.execute("ROLLBACK")
+        holder.close()
+    assert r.status_code == 503
+    assert r.headers["retry-after"] == "5"
+    assert "busy" in r.json()["detail"]
+    assert client.post("/api/sources", json=body).status_code == 201
+
+
+def test_other_database_errors_are_not_reported_as_busy(tmp_path):
+    app = create_app(Settings(data_dir=tmp_path / "appdata"), static_dir=None)
+
+    @app.get("/api/boom")
+    def boom() -> None:
+        raise sqlite3.OperationalError("no such table: nowhere")
+
+    with TestClient(app, raise_server_exceptions=False) as c:
+        assert c.get("/api/boom").status_code == 500
+
+
+def test_is_database_busy(tmp_path):
+    db = tmp_path / "x.sqlite3"
+    a = sqlite3.connect(db, isolation_level=None)
+    b = sqlite3.connect(db, timeout=0, isolation_level=None)
+    a.execute("BEGIN IMMEDIATE")
+    with pytest.raises(sqlite3.OperationalError) as caught:
+        b.execute("BEGIN IMMEDIATE")
+    a.execute("ROLLBACK")
+    a.close()
+    b.close()
+    assert is_database_busy(caught.value)
+    assert not is_database_busy(sqlite3.OperationalError("no such table: x"))
 
 
 def test_scan_lifecycle(fresh):

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import sqlite3
 import threading
 import time
@@ -36,11 +37,44 @@ from orbis.store import (
 
 log = logging.getLogger(__name__)
 
-# Folder names never descended into (NAS/OS housekeeping folders).
+# Folder names never descended into, compared case-insensitively. Snapshots and recycle bins
+# hold extra copies of products, so scanning them would only fill the index with duplicates.
+# Names starting with "." are skipped too: that covers .snapshot (NetApp, Btrfs .snapshots),
+# .zfs (TrueNAS), .ckpt, .Trashes, .Trash-1000, .@__thumb and the like.
 EXCLUDED_DIRS = frozenset(
-    {"@eaDir", "#recycle", "#snapshot", "$RECYCLE.BIN", "System Volume Information", "__MACOSX"}
+    name.casefold()
+    for name in (
+        # snapshots
+        "#snapshot",  # Synology
+        "@Recently-Snapshot",  # QNAP
+        "~snapshot",  # NetApp and other filers, as seen over SMB
+        # recycle bins
+        "#recycle",  # Synology
+        "@Recycle",  # QNAP
+        "$RECYCLE.BIN",  # Windows
+        "RECYCLER",  # older Windows
+        # NAS and OS housekeeping
+        "@eaDir",  # Synology thumbnails and index
+        "@tmp",  # Synology
+        "@sharebin",  # Synology
+        "@__thumb",  # QNAP
+        "System Volume Information",  # Windows
+        "lost+found",  # Linux file systems
+        "__MACOSX",  # macOS zip leftovers
+    )
 )
-COMMIT_EVERY = 25
+# Snapshots exposed as folders, e.g. "@GMT-2026.06.01-00.00.00" (Samba shadow_copy2, NAS
+# "previous versions").
+_GMT_SNAPSHOT = re.compile(r"@GMT-\d{4}\.\d{2}\.\d{2}-\d{2}\.\d{2}\.\d{2}", re.IGNORECASE)
+
+
+def is_excluded_dir(name: str) -> bool:
+    """True for folders the scanner never descends into (see EXCLUDED_DIRS)."""
+    return (
+        name.startswith(".")
+        or name.casefold() in EXCLUDED_DIRS
+        or _GMT_SNAPSHOT.fullmatch(name) is not None
+    )
 
 
 @dataclass
@@ -179,7 +213,6 @@ class Scanner:
         seen_unchanged: list[int] = []
         seen_paths: set[str] = set()
         failed_dirs: list[str] = []
-        pending = 0
         last_emit = 0.0
 
         for cand in self._walk(root, source, progress, failed_dirs):
@@ -202,11 +235,11 @@ class Scanner:
                 progress.current_path = str(cand.path)
                 self._emit(progress)
                 scene_id = self._index_file(source, cand, progress)
+                # Commit each file: no write lock may stay held while the next file is read
+                # (seconds over a NAS), or the API's writes, such as adding a source during a
+                # scan, time out with "database is locked". In WAL mode a commit is cheap.
+                self.conn.commit()
                 needs_quicklook.discard(scene_id)
-                pending += 1
-                if pending >= COMMIT_EVERY:
-                    self.conn.commit()
-                    pending = 0
             now = time.monotonic()
             if now - last_emit > 0.5:
                 self._emit(progress)
@@ -261,13 +294,14 @@ class Scanner:
                     entries = sorted(it, key=lambda e: e.name)
             except OSError as exc:
                 failed_dirs.append(rel_dir.as_posix())
-                self._record_error(source, progress, str(directory), "walk", str(exc))
+                with self.conn:
+                    self._record_error(source, progress, str(directory), "walk", str(exc))
                 continue
             subdirs: list[tuple[Path, PurePosixPath]] = []
             for entry in entries:
                 try:
                     if entry.is_dir(follow_symlinks=False):
-                        if entry.name.startswith(".") or entry.name in EXCLUDED_DIRS:
+                        if is_excluded_dir(entry.name):
                             continue
                         subdirs.append((Path(entry.path), rel_dir / entry.name))
                         continue
@@ -286,7 +320,8 @@ class Scanner:
                 except OSError as exc:
                     # Unknown state: protect any indexed copy here from being marked missing.
                     failed_dirs.append((rel_dir / entry.name).as_posix())
-                    self._record_error(source, progress, entry.path, "walk", str(exc))
+                    with self.conn:
+                        self._record_error(source, progress, entry.path, "walk", str(exc))
                     continue
                 progress.candidates += 1
                 yield _Candidate(
@@ -312,12 +347,14 @@ class Scanner:
             log.debug("not a readable zip", extra={"path": str(path), "error": str(exc)})
             reader = None
         name = reader.name if reader else None
-        self.conn.execute(
-            "INSERT INTO zip_sniffs (source_id, rel_path, size, mtime, reader) VALUES (?, ?, ?, ?, ?)"
-            " ON CONFLICT (source_id, rel_path) DO UPDATE SET size = excluded.size,"
-            " mtime = excluded.mtime, reader = excluded.reader",
-            (source.id, rel_path, st.st_size, st.st_mtime, name),
-        )
+        with self.conn:  # committed now: the walk goes on reading the share
+            self.conn.execute(
+                "INSERT INTO zip_sniffs (source_id, rel_path, size, mtime, reader)"
+                " VALUES (?, ?, ?, ?, ?)"
+                " ON CONFLICT (source_id, rel_path) DO UPDATE SET size = excluded.size,"
+                " mtime = excluded.mtime, reader = excluded.reader",
+                (source.id, rel_path, st.st_size, st.st_mtime, name),
+            )
         self._zip_sniffs[rel_path] = (st.st_size, st.st_mtime, name)
         return reader
 
@@ -347,6 +384,10 @@ class Scanner:
             record = self._fallback_record(reader, cand.path)
             self._record_error(source, progress, str(cand.path), "internal", message)
 
+        # The PNG is written before the index, so the transaction holds only SQL.
+        with_quicklook = self.quicklook_dir is not None and reader.provides_quicklook
+        quicklook_name = self._save_quicklook(record) if with_quicklook else None
+
         scene_id = upsert_scene(self.conn, record, reader.name, status)
         upsert_location(
             self.conn,
@@ -362,8 +403,9 @@ class Scanner:
             status,
             message,
         )
-        if self.quicklook_dir is not None and reader.provides_quicklook:
-            self._store_quicklook(scene_id, record)
+        if with_quicklook:
+            corners = record.quicklook.corners if record.quicklook else None
+            set_quicklook(self.conn, scene_id, quicklook_name, corners)
         progress.indexed += 1
         log.debug(
             "indexed",
@@ -377,20 +419,19 @@ class Scanner:
         )
         return scene_id
 
-    def _store_quicklook(self, scene_id: int, record: SceneRecord) -> None:
+    def _save_quicklook(self, record: SceneRecord) -> str | None:
+        """Write the record's preview PNG; its file name, or None if there is none."""
         assert self.quicklook_dir is not None
-        name = None
-        if record.quicklook is not None:
-            try:
-                name = quicklook.save(record.quicklook, self.quicklook_dir, record.product_id)
-            except (OSError, ValueError) as exc:
-                log.warning(
-                    "quicklook not saved",
-                    extra={"product_id": record.product_id, "error": str(exc)},
-                )
-        set_quicklook(
-            self.conn, scene_id, name, record.quicklook.corners if record.quicklook else None
-        )
+        if record.quicklook is None:
+            return None
+        try:
+            return quicklook.save(record.quicklook, self.quicklook_dir, record.product_id)
+        except (OSError, ValueError) as exc:
+            log.warning(
+                "quicklook not saved",
+                extra={"product_id": record.product_id, "error": str(exc)},
+            )
+            return None
 
     def _record_error(
         self, source: Source, progress: ScanProgress, path: str, kind: str, message: str
