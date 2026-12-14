@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.1
 
 - **Snapshots are no longer indexed.** Scanning a NAS share from its root skipped Synology's
   `#snapshot` but went through QNAP's `@Recently-Snapshot`, so every snapshot added another
