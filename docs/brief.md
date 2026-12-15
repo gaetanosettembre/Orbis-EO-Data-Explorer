@@ -18,6 +18,7 @@ The first (and for now only) supported mission is **PRISMA** (ASI), with origina
 - **Users:** no authentication, no user management. Whoever opens the app uses it. The server binds to `127.0.0.1` by default. A config option allows binding to `0.0.0.0` so colleagues on the corporate LAN can open it in their browser; document that this exposes the app without authentication.
 - **Scale:** today tens of scenes, realistically never more than a few thousand. **Do not over-engineer:** no Postgres, no message queues, no microservices.
 - **Data safety — hard rule:** the app is **strictly read-only** on data folders. It must never move, rename, modify, extract into, or delete anything inside a scanned source. Caches and the index live in the app's own data directory.
+  - **Single exception (approved for Phase 6):** deleting a *duplicate copy* of a product, only when the user asks for it explicitly in the Duplicates page, only in sources where the user has switched on "Allow deleting duplicates here" (off by default), only from the machine Orbis runs on, never the last remaining copy, and only after re-checking that the copy being kept exists and is readable and that the file being deleted is still the one indexed. Local files go to the Trash / Recycle Bin; permanent deletion on network shares needs its own confirmation. Every deletion is logged. Scanning itself stays strictly read-only.
 - **Internet:** online by default (for the basemap), but the app must stay usable offline (see §5.2).
 
 ## 3. Tech stack (decided)

@@ -150,6 +150,13 @@ start.bat            Windows launcher
 start.command        macOS launcher
 ```
 
+## Licence
+
+Orbis is released under the [Apache License 2.0](LICENSE): you may use, modify and
+redistribute it freely, also commercially, provided you keep the [`NOTICE`](NOTICE) file,
+which credits the original author, Gaetano Settembre. See also
+[`CONTRIBUTORS.md`](CONTRIBUTORS.md).
+
 ## Credits
 
 - Imagery: [Sentinel-2 cloudless 2016](https://s2maps.eu) by EOX IT Services GmbH

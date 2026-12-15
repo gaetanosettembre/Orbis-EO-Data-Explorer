@@ -1,0 +1,11 @@
+Orbis · EO Data Explorer
+Copyright 2026 Gaetano Settembre
+https://github.com/gaetanosettembre/Orbis-EO-Data-Explorer
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+Redistributions and derivative works must retain this NOTICE file, as required
+by section 4(d) of the License, so that the original author stays credited.
+
+Third-party content shipped with Orbis:
+- Natural Earth vector data (offline basemap outlines and place names),
+  public domain, https://www.naturalearthdata.com
