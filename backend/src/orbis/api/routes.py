@@ -29,6 +29,7 @@ from orbis.api.schemas import (
     SourceIn,
     SourceOut,
     SourcePatch,
+    StorageOut,
     TimelineOut,
 )
 from orbis.branding import APP_NAME
@@ -254,6 +255,12 @@ def scene_quicklook(scene_id: int, request: Request, conn: Conn) -> FileResponse
     if path is None or path.parent != folder or not path.is_file():
         raise HTTPException(404, f"no quicklook for scene {scene_id}")
     return FileResponse(path, media_type="image/png", headers={"Cache-Control": "no-cache"})
+
+
+@router.get("/storage", response_model=StorageOut, tags=["scenes"])
+def storage(conn: Conn) -> dict:
+    """Space taken per mission and level, and what extra copies of products cost."""
+    return queries.storage(conn)
 
 
 @router.get("/duplicates", response_model=list[DuplicateGroup], tags=["scenes"])

@@ -289,7 +289,9 @@ def sources_with_stats(conn: sqlite3.Connection) -> list[dict[str, Any]]:
         " (SELECT COUNT(*) FROM locations l WHERE l.source_id = s.id) AS n_locations,"
         " (SELECT COUNT(*) FROM locations l WHERE l.source_id = s.id AND l.missing = 1)"
         "   AS n_missing,"
-        " (SELECT COUNT(*) FROM scan_errors e WHERE e.source_id = s.id) AS n_errors"
+        " (SELECT COUNT(*) FROM scan_errors e WHERE e.source_id = s.id) AS n_errors,"
+        " (SELECT COALESCE(SUM(l.size), 0) FROM locations l WHERE l.source_id = s.id"
+        "   AND l.missing = 0) AS n_bytes"
         " FROM sources s ORDER BY s.name"
     ).fetchall()
     return [
@@ -305,9 +307,39 @@ def sources_with_stats(conn: sqlite3.Connection) -> list[dict[str, Any]]:
             "n_locations": r["n_locations"],
             "n_missing": r["n_missing"],
             "n_errors": r["n_errors"],
+            "n_bytes": r["n_bytes"],
         }
         for r in rows
     ]
+
+
+def storage(conn: sqlite3.Connection) -> dict[str, Any]:
+    """Space taken by the files found at the last scans, and what extra copies cost."""
+    total = conn.execute(
+        "SELECT COUNT(*), COALESCE(SUM(size), 0) FROM locations WHERE missing = 0"
+    ).fetchone()
+    by_level = conn.execute(
+        "SELECT s.mission, s.product_level AS level, COUNT(*) AS files,"
+        " COALESCE(SUM(l.size), 0) AS bytes"
+        " FROM locations l JOIN scenes s ON s.id = l.scene_id WHERE l.missing = 0"
+        " GROUP BY s.mission, s.product_level ORDER BY bytes DESC, s.mission, s.product_level"
+    ).fetchall()
+    dup = conn.execute(
+        "SELECT COUNT(*) AS products, COALESCE(SUM(n - 1), 0) AS extra,"
+        " COALESCE(SUM(total - biggest), 0) AS reclaimable FROM ("
+        "  SELECT COUNT(*) AS n, SUM(size) AS total, MAX(size) AS biggest"
+        "  FROM locations WHERE missing = 0 GROUP BY scene_id HAVING COUNT(*) > 1)"
+    ).fetchone()
+    return {
+        "files": total[0],
+        "bytes": total[1],
+        "by_level": [dict(r) for r in by_level],
+        "duplicates": {
+            "products": dup["products"],
+            "extra_copies": dup["extra"],
+            "reclaimable_bytes": dup["reclaimable"],
+        },
+    }
 
 
 def scan_errors(

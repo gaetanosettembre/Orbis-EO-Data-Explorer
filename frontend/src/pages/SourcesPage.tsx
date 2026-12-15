@@ -1,8 +1,9 @@
 import { useEffect, useId, useState } from 'react'
 
 import { Breakable } from '../components/Breakable'
+import { StorageCard } from '../components/StorageCard'
 import { api } from '../lib/api'
-import { formatWhen, plural } from '../lib/format'
+import { formatBytes, formatWhen, plural } from '../lib/format'
 import type { ScanProgress, ScanStatus, Source } from '../lib/types'
 
 interface Props {
@@ -281,7 +282,9 @@ export function SourcesPage({ scan, dataVersion, onScanRequested, watchInterval 
                     </p>
                     <div className="source-stats">
                       <Reachability source={s} />
-                      <span>{plural(s.n_locations, 'file')} indexed</span>
+                      <span>
+                        {plural(s.n_locations, 'file')} indexed, {formatBytes(s.n_bytes)}
+                      </span>
                       {s.n_missing > 0 && (
                         <span className="status warn">{s.n_missing} no longer found</span>
                       )}
@@ -362,6 +365,8 @@ export function SourcesPage({ scan, dataVersion, onScanRequested, watchInterval 
           )
         })}
       </ul>
+
+      <StorageCard dataVersion={dataVersion} />
     </div>
   )
 }

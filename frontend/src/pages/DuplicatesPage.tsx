@@ -3,15 +3,22 @@ import { useEffect, useState } from 'react'
 import { Breakable } from '../components/Breakable'
 import { CopyButton } from '../components/CopyButton'
 import { api } from '../lib/api'
-import { containerLabel, plural } from '../lib/format'
+import { containerLabel, formatBytes, plural } from '../lib/format'
 import { href } from '../lib/router'
-import type { DuplicateGroup } from '../lib/types'
+import type { DuplicateGroup, Storage } from '../lib/types'
 
 export function DuplicatesPage({ dataVersion }: { dataVersion: number }) {
   const [groups, setGroups] = useState<DuplicateGroup[] | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [storage, setStorage] = useState<Storage | null>(null)
 
   useEffect(() => {
+    api
+      .storage()
+      .then(setStorage)
+      .catch(() => {
+        // the list below reports connection problems
+      })
     api
       .duplicates()
       .then(setGroups)
@@ -39,6 +46,13 @@ export function DuplicatesPage({ dataVersion }: { dataVersion: number }) {
           {groups.length === 0
             ? 'No product is stored more than once.'
             : `${plural(groups.length, 'product')} with several copies, ${String(mixed)} of them both zipped and unzipped.`}
+          {storage && storage.duplicates.reclaimable_bytes > 0 && (
+            <>
+              {' '}
+              Keeping one copy of each would free at least{' '}
+              <strong>{formatBytes(storage.duplicates.reclaimable_bytes)}</strong>.
+            </>
+          )}
         </p>
       )}
       <ul className="dup-list">

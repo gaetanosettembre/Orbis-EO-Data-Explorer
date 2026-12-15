@@ -119,6 +119,7 @@ def test_openapi_documents_all_endpoints(client):
         "/api/scenes/{scene_id}",
         "/api/scenes/{scene_id}/quicklook",
         "/api/duplicates",
+        "/api/storage",
         "/api/locations/{location_id}/reveal",
         "/api/errors",
     ]:
@@ -548,3 +549,37 @@ def test_info(client, env):
     assert system["data_dir"] == str(env["tmp"] / "appdata")
     assert body["update_check"] is True
     assert client.get("/api/health").json()["update_check"] is True
+
+
+# -- storage -------------------------------------------------------------------------------
+
+
+def test_storage(client, env):
+    import sqlite3
+
+    db = sqlite3.connect(env["tmp"] / "appdata" / "index.sqlite3")
+    sizes = dict(db.execute("SELECT path, size FROM locations").fetchall())
+    a_sizes = [
+        r[0]
+        for r in db.execute(
+            "SELECT l.size FROM locations l JOIN scenes s ON s.id = l.scene_id"
+            " WHERE s.product_id = ?",
+            (A,),
+        )
+    ]
+    db.close()
+
+    body = client.get("/api/storage").json()
+    assert body["files"] == 7 and body["bytes"] == sum(sizes.values())
+    assert sum(r["bytes"] for r in body["by_level"]) == body["bytes"]
+    assert [r["bytes"] for r in body["by_level"]] == sorted(
+        (r["bytes"] for r in body["by_level"]), reverse=True
+    )
+    assert {(r["mission"], r["level"]) for r in body["by_level"]} >= {("PRISMA", "L1")}
+    assert body["duplicates"] == {
+        "products": 1,
+        "extra_copies": 1,
+        "reclaimable_bytes": sum(a_sizes) - max(a_sizes),
+    }
+    by_name = {s["name"]: s for s in client.get("/api/sources").json()}
+    assert by_name["PC"]["n_bytes"] + by_name["NAS"]["n_bytes"] == body["bytes"]

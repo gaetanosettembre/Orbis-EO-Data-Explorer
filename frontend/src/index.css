@@ -1406,3 +1406,81 @@ table.errors {
   display: block;
   font-size: var(--t-xs);
 }
+
+/* -- Storage card --------------------------------------------------------------------- */
+
+.storage-total {
+  margin: 0 0 14px;
+  color: var(--ink-2);
+}
+.storage-total strong,
+.storage-dup strong {
+  color: var(--ink);
+}
+.bars {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 10px;
+}
+.bars li {
+  display: grid;
+  grid-template-columns: 170px minmax(0, 1fr) 120px;
+  align-items: center;
+  gap: 14px;
+  font-size: var(--t-s);
+}
+.bar-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.bar-mission {
+  color: var(--ink-3);
+}
+.bar-track {
+  height: 10px;
+  border-radius: 0 4px 4px 0;
+  background: rgba(255, 255, 255, 0.04);
+}
+.bar-fill {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+  border-radius: 0 4px 4px 0;
+  background: var(--bar);
+}
+.bar-fill.dashed {
+  background: repeating-linear-gradient(
+    45deg,
+    var(--bar) 0 2.5px,
+    color-mix(in srgb, var(--bar) 35%, transparent) 2.5px 5px
+  );
+}
+.bar-value {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.bar-share {
+  color: var(--ink-3);
+}
+.storage-dup {
+  margin: 14px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  color: var(--ink-2);
+}
+.storage-dup a {
+  color: var(--ink);
+}
+@media (max-width: 700px) {
+  .bars li {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+}

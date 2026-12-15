@@ -97,6 +97,14 @@ export interface Source {
   n_locations: number
   n_missing: number
   n_errors: number
+  n_bytes: number
+}
+
+export interface Storage {
+  files: number
+  bytes: number
+  by_level: { mission: string; level: string | null; files: number; bytes: number }[]
+  duplicates: { products: number; extra_copies: number; reclaimable_bytes: number }
 }
 
 export type ScanState = 'running' | 'done' | 'unreachable' | 'failed' | 'cancelled'

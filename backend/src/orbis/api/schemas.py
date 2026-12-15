@@ -33,6 +33,7 @@ class SourceOut(BaseModel):
     n_locations: int = 0
     n_missing: int = 0
     n_errors: int = 0
+    n_bytes: int = Field(default=0, description="Size of the files found at the last scan")
 
 
 class ScanRequest(BaseModel):
@@ -262,6 +263,28 @@ class ForgetRequest(BaseModel):
 class ForgetResult(BaseModel):
     files: int = Field(description="Files removed from the index")
     scenes: int = Field(description="Scenes removed because no file of theirs is left")
+
+
+class StorageLevel(BaseModel):
+    mission: str
+    level: str | None
+    files: int
+    bytes: int
+
+
+class StorageDuplicates(BaseModel):
+    products: int = Field(description="Products with more than one copy present")
+    extra_copies: int
+    reclaimable_bytes: int = Field(
+        description="Space freed by keeping only the largest copy of each product"
+    )
+
+
+class StorageOut(BaseModel):
+    files: int
+    bytes: int
+    by_level: list[StorageLevel]
+    duplicates: StorageDuplicates
 
 
 class HealthOut(BaseModel):

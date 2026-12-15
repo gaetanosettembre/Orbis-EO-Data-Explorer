@@ -1,4 +1,4 @@
-import type { DuplicateGroup, Facets, Filters, Health, Info, MissingFile, ScanError, ScanStatus, SceneCollection, SceneDetail, SceneFeature, Source, Timeline } from './types'
+import type { DuplicateGroup, Facets, Filters, Health, Info, MissingFile, ScanError, ScanStatus, SceneCollection, SceneDetail, SceneFeature, Source, Storage, Timeline } from './types'
 
 export class ApiError extends Error {
   readonly status: number
@@ -70,6 +70,7 @@ export const api = {
   errors: () => request<ScanError[]>('/errors?limit=500'),
   clearErrors: () => request<undefined>('/errors', { method: 'DELETE' }),
   missing: () => request<MissingFile[]>('/missing'),
+  storage: () => request<Storage>('/storage'),
   forgetMissing: (locationIds: number[] | null) =>
     request<{ files: number; scenes: number }>('/missing/forget', {
       method: 'POST',
