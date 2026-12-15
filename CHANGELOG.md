@@ -19,6 +19,7 @@
   this off with `[updates] check = false`).
 - **Go to place.** Type a city or town name (from Natural Earth, also in Italian, German,
   French, Spanish and Portuguese) or coordinates, and the map flies there. It works offline.
+- **New icon.** The browser tab shows a small globe with an orbit.
 - **Licence.** Orbis is now under the Apache License 2.0. Anyone can use, change and
   share it, as long as they keep the copyright and the `NOTICE` file crediting its author.
 
