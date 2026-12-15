@@ -1,9 +1,10 @@
 # Orbis user guide
 
 Orbis shows which satellite products you have, where they are on Earth and where they are
-stored. It only ever **reads** the folders you add: it never moves, renames, edits, extracts
-into or deletes anything in them. Its own index, cache and logs live in a separate data
-folder:
+stored. It **reads** the folders you add: it never moves, renames, edits or extracts into
+anything in them. The one exception is deleting extra copies of a product, which happens
+only if you switch it on for a folder and confirm each deletion (see
+[Duplicates](#duplicates)). Its own index, cache and logs live in a separate data folder:
 
 | System  | Data folder                                   |
 |---------|-----------------------------------------------|
@@ -91,11 +92,42 @@ Imagery: Sentinel-2 cloudless 2016 by EOX.*
   of a selected product (`#/explore?scene=12`) can be bookmarked or sent to a colleague who
   uses the same Orbis.
 
-### Duplicates and Errors
+### Duplicates
 
-- **Duplicates** lists products stored more than once, for example both unzipped and as
-  the original `.zip`. Usually one copy is enough; Orbis never deletes either.
-- **Errors** lists files that looked like products but could not be read (truncated
+Products stored more than once, for example both unzipped and as the original `.zip`, with
+how much space keeping one copy of each would free. Usually one copy is enough.
+
+Orbis can delete the extra copies for you, but only where you allow it:
+
+1. In **Sources**, tick **Allow deleting duplicates here** for the folders where copies may
+   be deleted (for example the folder of zips). It is off by default, and nothing is deleted
+   when you switch it on.
+2. In **Duplicates**, choose **Keep** next to the copy to keep. The other copies that may be
+   deleted are ticked; untick any you want to leave.
+3. Press **Delete … copies** and read the confirmation: it lists every file and what happens
+   to it.
+
+- Files on this computer go to the **Trash** (Recycle Bin on Windows), where you can
+  restore them.
+- On a **network share** there is no Trash: deleting is **permanent**, and you must tick a
+  separate confirmation. If the share has a NAS recycle bin folder (QNAP `@Recycle`,
+  Synology `#recycle`), Orbis says so; whether deleted files land there depends on the NAS
+  settings.
+- Before each file, Orbis checks again that the copy you keep is still there, unchanged and
+  readable, and that the file to delete is still the one it indexed. If anything changed,
+  it stops and asks you to rescan.
+- Orbis never deletes the last copy, unpacked folders (such as unzipped EnMAP products),
+  links, or anything outside the folder you added. Deleting works only in a browser on the
+  computer Orbis runs on, and not while a scan is running.
+- **Deleted by Orbis**, at the bottom of the page, lists every deletion; it is also in the
+  log file.
+
+### Errors
+
+- **Files no longer found**: files a scan did not find any more (moved or deleted outside
+  Orbis). **Forget** removes them from the index; nothing on disk is touched. Files on a
+  source that cannot be reached, such as a NAS that is off, are not listed.
+- **Scan errors**: files that looked like products but could not be read (truncated
   downloads, damaged archives). They still appear in the results list, with the date and
   level taken from their file name, but without a footprint.
 

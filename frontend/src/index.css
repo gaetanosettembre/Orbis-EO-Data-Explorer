@@ -1484,3 +1484,138 @@ table.errors {
     gap: 4px;
   }
 }
+
+/* -- Duplicates: keep / delete -------------------------------------------------------- */
+
+.dup-note {
+  margin: 0;
+  color: var(--ink-2);
+  max-width: 80ch;
+}
+.dup-note a {
+  color: var(--ink);
+}
+.dup-choice {
+  display: inline-flex;
+  gap: 12px;
+  min-width: 140px;
+}
+.dup-locs li.kept {
+  box-shadow: inset 3px 0 0 #00a888;
+}
+.dup-locs li.doomed .path {
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--danger) 70%, transparent);
+}
+.loc-size {
+  color: var(--ink-3);
+  font-size: var(--t-xs);
+  font-variant-numeric: tabular-nums;
+}
+.dup-why {
+  flex-basis: 100%;
+  color: var(--ink-3);
+  font-size: var(--t-xs);
+}
+.dup-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+}
+.dup-msg {
+  margin: 10px 0 0;
+}
+.btn.danger-outline {
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 55%, transparent);
+}
+.btn.danger-outline:hover:not(:disabled) {
+  border-color: var(--danger);
+}
+.btn.danger-solid {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #ffffff;
+}
+.allow-delete {
+  margin-top: 10px;
+  font-size: var(--t-s);
+  color: var(--ink-2);
+}
+
+.delete-dialog {
+  width: min(640px, calc(100vw - 32px));
+  padding: 22px 24px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+}
+.delete-dialog::backdrop {
+  background: rgba(5, 10, 18, 0.6);
+}
+.delete-dialog h2 {
+  font-size: var(--t-l);
+  margin-bottom: 6px;
+}
+.delete-dialog p {
+  color: var(--ink-2);
+  margin: 8px 0;
+}
+.delete-dialog .path {
+  display: block;
+  margin: 4px 0;
+}
+.delete-dialog .path.keep {
+  padding-left: 8px;
+  border-left: 3px solid #00a888;
+}
+.dd-product code {
+  font-family: var(--mono);
+  font-size: var(--t-xs);
+  color: var(--ink-2);
+}
+.dd-items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 10px;
+}
+.dd-items li {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--raised);
+  border-left: 3px solid var(--ink-3);
+}
+.dd-items li.permanent {
+  border-left-color: var(--danger);
+}
+.dd-how,
+.dd-hint {
+  display: block;
+  font-size: var(--t-xs);
+  color: var(--ink-2);
+}
+.dd-how strong {
+  color: var(--danger);
+}
+.dd-hint {
+  margin-top: 4px;
+  color: var(--ink-3);
+}
+.dd-total {
+  font-weight: 600;
+}
+.dd-confirm {
+  margin: 10px 0;
+  align-items: flex-start;
+}
+.dd-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 16px;
+}

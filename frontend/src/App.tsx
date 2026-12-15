@@ -110,7 +110,9 @@ export default function App() {
             watchInterval={health?.watch_interval_minutes ?? null}
           />
         )}
-        {route.page === 'duplicates' && <DuplicatesPage dataVersion={dataVersion} />}
+        {route.page === 'duplicates' && (
+          <DuplicatesPage dataVersion={dataVersion} canDelete={health?.client_is_local ?? false} />
+        )}
         {route.page === 'errors' && <ErrorsPage dataVersion={dataVersion} />}
         {route.page === 'info' && <InfoPage dataVersion={dataVersion} update={update} />}
       </div>

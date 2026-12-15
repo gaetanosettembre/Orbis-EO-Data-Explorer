@@ -5,8 +5,9 @@ they on Earth, and where are they stored?**
 
 Orbis scans folders on local disks and network shares (including UNC paths such as
 `\\NAS\share\...`), indexes the original satellite products it finds, and shows their
-footprints on an interactive globe. It is **strictly read-only** on scanned folders: the
-index and caches live in Orbis's own data directory.
+footprints on an interactive globe. It is **read-only** on scanned folders, with one opt-in
+exception: deleting extra copies of a product, only in folders where you allow it and only
+after you confirm. The index and caches live in Orbis's own data directory.
 
 ![Orbis: scenes on a globe, filters on the left, acquisition timeline and results on the right](docs/images/explore.jpg)
 
@@ -60,8 +61,11 @@ uv run orbis serve --open                  # UI at http://127.0.0.1:8000, API do
   every 10 minutes (`[watch] interval_minutes` in `config.toml`; polling, because file-system
   events are unreliable on network shares).
 - **Duplicates**: products stored in more than one place (for example both zipped and
-  unzipped).
-- **Errors**: files that could not be read during the last scans.
+  unzipped), with the space extra copies take. In folders where you allow it, choose the
+  copy to keep and delete the others: to the Trash locally, permanently (after a separate
+  confirmation) on network shares. Every deletion is re-checked and logged.
+- **Errors**: files that could not be read during the last scans, and files no longer
+  found, which you can forget from the index.
 - **Info**: version, changelog, licence and credits, where the index and logs live, and a
   daily check for a newer release (`[updates] check = false` turns it off).
 

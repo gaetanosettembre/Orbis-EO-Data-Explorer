@@ -191,8 +191,9 @@ export function SourcesPage({ scan, dataVersion, onScanRequested, watchInterval 
         <div>
           <h1>Sources</h1>
           <p className="lede">
-            Folders Orbis looks in for satellite products. Scanning only reads files: nothing in
-            these folders is ever changed.
+            Folders Orbis looks in for satellite products. Scanning only reads files. Orbis
+            deletes nothing unless you allow it for a folder and confirm, on the Duplicates page,
+            which extra copies to remove.
           </p>
         </div>
         <div className="page-actions">
@@ -296,6 +297,26 @@ export function SourcesPage({ scan, dataVersion, onScanRequested, watchInterval 
                       <span>Last scan: {formatWhen(s.last_scan_at)}</span>
                       {s.watch && <span>Rescans automatically</span>}
                     </div>
+                    <label className="check allow-delete">
+                      <input
+                        type="checkbox"
+                        checked={s.allow_delete}
+                        onChange={(e) => {
+                          const on = e.target.checked
+                          if (
+                            on &&
+                            !window.confirm(
+                              `Allow Orbis to delete duplicate copies in "${s.name}"?\n\n` +
+                                'Nothing is deleted now. From the Duplicates page you choose which copy to keep and confirm each deletion. Local files go to the Trash; on a network share, deleting is permanent.',
+                            )
+                          ) {
+                            return
+                          }
+                          act(() => api.updateSource(s.id, { allow_delete: on }))
+                        }}
+                      />
+                      Allow deleting duplicates here
+                    </label>
                     {queued && <p className="scan-line">Waiting to scan…</p>}
                     {last && <ScanLine p={last} />}
                     {live && (

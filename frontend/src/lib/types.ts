@@ -98,6 +98,7 @@ export interface Source {
   n_missing: number
   n_errors: number
   n_bytes: number
+  allow_delete: boolean
 }
 
 export interface Storage {
@@ -137,13 +138,57 @@ export interface DuplicateGroup {
   scene_id: number
   product_id: string
   mixed_containers: boolean
-  locations: {
+  locations: DuplicateCopy[]
+}
+
+export interface DuplicateCopy {
+  id: number
+  path: string
+  container: string
+  size: number
+  source_id: number
+  source: string
+  missing: boolean
+  reachable: boolean
+  readable: boolean
+  allow_delete: boolean
+}
+
+export interface DeletePlan {
+  scene_id: number
+  product_id: string
+  kept_path: string
+  items: {
+    location_id: number
     path: string
-    container: string
+    source_id: number
     source: string
-    missing: boolean
-    reachable: boolean
+    size: number
+    method: 'trash' | 'permanent'
+    recycle_folder: string | null
   }[]
+  bytes: number
+  needs_permanent_confirmation: boolean
+}
+
+export interface DeleteResult {
+  product_id: string
+  kept_path: string
+  deleted: number
+  bytes: number
+  results: { location_id: number; path: string; method: 'trash' | 'permanent' | null; error: string | null }[]
+}
+
+export interface Deletion {
+  id: number
+  deleted_at: string
+  source_id: number | null
+  source_name: string
+  product_id: string
+  path: string
+  size: number
+  method: 'trash' | 'permanent'
+  kept_path: string
 }
 
 export interface ScanError {

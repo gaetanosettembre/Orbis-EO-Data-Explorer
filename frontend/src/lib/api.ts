@@ -1,4 +1,4 @@
-import type { DuplicateGroup, Facets, Filters, Health, Info, MissingFile, ScanError, ScanStatus, SceneCollection, SceneDetail, SceneFeature, Source, Storage, Timeline } from './types'
+import type { DeletePlan, DeleteResult, Deletion, DuplicateGroup, Facets, Filters, Health, Info, MissingFile, ScanError, ScanStatus, SceneCollection, SceneDetail, SceneFeature, Source, Storage, Timeline } from './types'
 
 export class ApiError extends Error {
   readonly status: number
@@ -71,6 +71,14 @@ export const api = {
   clearErrors: () => request<undefined>('/errors', { method: 'DELETE' }),
   missing: () => request<MissingFile[]>('/missing'),
   storage: () => request<Storage>('/storage'),
+  planDeletion: (keep: number, del: number[]) =>
+    request<DeletePlan>('/duplicates/plan', { method: 'POST', ...json({ keep, delete: del }) }),
+  deleteCopies: (keep: number, del: number[], confirmPermanent: boolean) =>
+    request<DeleteResult>('/duplicates/delete', {
+      method: 'POST',
+      ...json({ keep, delete: del, confirm_permanent: confirmPermanent }),
+    }),
+  deletions: () => request<Deletion[]>('/deletions?limit=20'),
   forgetMissing: (locationIds: number[] | null) =>
     request<{ files: number; scenes: number }>('/missing/forget', {
       method: 'POST',
@@ -79,7 +87,10 @@ export const api = {
   sources: () => request<Source[]>('/sources'),
   addSource: (body: { name: string; root_path: string; watch: boolean }) =>
     request<Source>('/sources', { method: 'POST', ...json(body) }),
-  updateSource: (id: number, body: Partial<Pick<Source, 'name' | 'root_path' | 'watch' | 'enabled'>>) =>
+  updateSource: (
+    id: number,
+    body: Partial<Pick<Source, 'name' | 'root_path' | 'watch' | 'enabled' | 'allow_delete'>>,
+  ) =>
     request<Source>(`/sources/${String(id)}`, { method: 'PATCH', ...json(body) }),
   removeSource: (id: number) => request<undefined>(`/sources/${String(id)}`, { method: 'DELETE' }),
   checkSource: (id: number) => request<Source>(`/sources/${String(id)}/check`, { method: 'POST' }),
