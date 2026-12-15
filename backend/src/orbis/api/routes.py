@@ -8,12 +8,13 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Query, Request, Response, status
 from fastapi.responses import FileResponse
 
-from orbis import __version__, queries
+from orbis import __version__, about, queries
 from orbis.api.deps import Conn, Filters, Scans, client_is_local, is_loopback
 from orbis.api.schemas import (
     DuplicateGroup,
     FacetsOut,
     HealthOut,
+    InfoOut,
     Message,
     ScanErrorOut,
     ScanRequest,
@@ -67,7 +68,14 @@ def health(request: Request, conn: Conn) -> dict:
         "client_is_local": client_is_local(request),
         "lan_exposed": not is_loopback(request.app.state.settings.host),
         "watch_interval_minutes": request.app.state.settings.watch_interval_minutes,
+        "update_check": request.app.state.settings.update_check,
     }
+
+
+@router.get("/info", response_model=InfoOut, tags=["system"])
+def info(request: Request, conn: Conn) -> dict:
+    """Version, licence, changelog, contributors and where Orbis keeps its files."""
+    return about.info(conn, request.app.state.settings)
 
 
 @router.get("/facets", response_model=FacetsOut, tags=["scenes"])

@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react'
 
-export type Page = 'explore' | 'sources' | 'duplicates' | 'errors'
+export type Page = 'explore' | 'sources' | 'duplicates' | 'errors' | 'info'
 
 export interface Route {
   page: Page
   params: URLSearchParams
 }
 
-const PAGES: Page[] = ['explore', 'sources', 'duplicates', 'errors']
+const PAGES: Page[] = ['explore', 'sources', 'duplicates', 'errors', 'info']
 
 function parse(hash: string): Route {
   const [path = '', query = ''] = hash.replace(/^#\/?/, '').split('?')

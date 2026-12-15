@@ -92,3 +92,14 @@ test('sources and duplicates pages', async ({ page }) => {
   await expect(page.getByText(/1 product with several copies/)).toBeVisible()
   await expect(page.getByText('zipped + unzipped')).toBeVisible()
 })
+
+test('info page shows version, licence and changelog', async ({ page }) => {
+  await page.goto('/#/info')
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Orbis')
+  await expect(page.getByRole('heading', { name: 'What’s new' })).toBeVisible()
+  await expect(page.getByText(/Created by Gaetano Settembre/)).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Apache License 2.0' })).toBeVisible()
+  await expect(page.getByText(/5 scenes in 6 files from 1 source\./)).toBeVisible()
+  // GitHub is blocked in these tests: the page says so instead of failing.
+  await expect(page.getByText(/Could not check for a newer version/)).toBeVisible()
+})

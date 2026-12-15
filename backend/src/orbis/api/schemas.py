@@ -212,6 +212,35 @@ class FacetsOut(BaseModel):
     no_geometry: int
 
 
+class SystemInfo(BaseModel):
+    data_dir: str
+    index_file: str
+    index_bytes: int
+    quicklook_bytes: int
+    log_file: str
+    config_file: str | None
+    schema_version: int
+    sources: int
+    scenes: int
+    files: int
+    python: str
+    platform: str
+
+
+class InfoOut(BaseModel):
+    app: str
+    tagline: str
+    version: str
+    author: str
+    license: str
+    repository: str
+    update_check: bool = Field(description="Whether the UI may ask GitHub for newer releases")
+    changelog: str | None = Field(description="CHANGELOG.md (Markdown), if shipped")
+    contributors: str | None = Field(description="CONTRIBUTORS.md (Markdown), if shipped")
+    notice: str | None = Field(description="The NOTICE file, if shipped")
+    system: SystemInfo
+
+
 class HealthOut(BaseModel):
     status: Literal["ok"]
     app: str
@@ -225,6 +254,7 @@ class HealthOut(BaseModel):
     watch_interval_minutes: float = Field(
         description="How often sources marked 'watch' are rescanned; 0 means never"
     )
+    update_check: bool = Field(description="Whether the UI may ask GitHub for newer releases")
 
 
 class Message(BaseModel):

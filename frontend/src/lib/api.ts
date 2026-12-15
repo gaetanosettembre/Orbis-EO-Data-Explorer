@@ -1,4 +1,4 @@
-import type { DuplicateGroup, Facets, Filters, Health, ScanError, ScanStatus, SceneCollection, SceneDetail, SceneFeature, Source, Timeline } from './types'
+import type { DuplicateGroup, Facets, Filters, Health, Info, ScanError, ScanStatus, SceneCollection, SceneDetail, SceneFeature, Source, Timeline } from './types'
 
 export class ApiError extends Error {
   readonly status: number
@@ -53,6 +53,7 @@ const json = (body: unknown) => ({ body: JSON.stringify(body) })
 
 export const api = {
   health: () => request<Health>('/health'),
+  info: () => request<Info>('/info'),
   facets: () => request<Facets>('/facets'),
   scenes: (f: Filters, signal?: AbortSignal) =>
     request<SceneCollection>(`/scenes?${filterParams(f).toString()}`, { signal }),

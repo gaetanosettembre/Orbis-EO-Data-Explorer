@@ -35,6 +35,11 @@ build-backend = "hatchling.build"
 packages = ["backend/src/orbis"]
 artifacts = ["backend/src/orbis/static/**"]  # the built UI is gitignored but belongs in wheels
 
+[tool.hatch.build.targets.wheel.force-include]  # read by the Info page (orbis/about.py)
+"CHANGELOG.md" = "orbis/_about/CHANGELOG.md"
+"CONTRIBUTORS.md" = "orbis/_about/CONTRIBUTORS.md"
+"NOTICE" = "orbis/_about/NOTICE"
+
 [tool.pytest.ini_options]
 testpaths = ["backend/tests"]
 addopts = "-ra"

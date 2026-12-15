@@ -62,6 +62,8 @@ uv run orbis serve --open                  # UI at http://127.0.0.1:8000, API do
 - **Duplicates**: products stored in more than one place (for example both zipped and
   unzipped).
 - **Errors**: files that could not be read during the last scans.
+- **Info**: version, changelog, licence and credits, where the index and logs live, and a
+  daily check for a newer release (`[updates] check = false` turns it off).
 
 ![A selected EnMAP scene: details and true-colour preview, laid over the map](docs/images/scene.jpg)
 

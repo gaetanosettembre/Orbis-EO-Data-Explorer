@@ -168,6 +168,34 @@ export interface Health {
   client_is_local: boolean
   lan_exposed: boolean
   watch_interval_minutes: number
+  update_check: boolean
+}
+
+export interface Info {
+  app: string
+  tagline: string
+  version: string
+  author: string
+  license: string
+  repository: string
+  update_check: boolean
+  changelog: string | null
+  contributors: string | null
+  notice: string | null
+  system: {
+    data_dir: string
+    index_file: string
+    index_bytes: number
+    quicklook_bytes: number
+    log_file: string
+    config_file: string | null
+    schema_version: number
+    sources: number
+    scenes: number
+    files: number
+    python: string
+    platform: string
+  }
 }
 
 export interface Timeline {

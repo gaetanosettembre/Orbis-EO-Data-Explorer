@@ -13,6 +13,9 @@ variable, then the per-user data directory (``%LOCALAPPDATA%\\Orbis`` on Windows
     [watch]
     interval_minutes = 10   # how often folders marked "watch" are rescanned; 0 turns it off
 
+    [updates]
+    check = true   # the Info page asks GitHub (at most daily) whether a newer release exists
+
     [[sources]]
     name = "NAS"
     path = '\\\\NASCTO\\share\\PRISMA'
@@ -54,6 +57,7 @@ class Settings:
     sources: tuple[SourceConfig, ...] = field(default_factory=tuple)
     config_path: Path | None = None
     watch_interval_minutes: float = 10.0
+    update_check: bool = True
 
     @property
     def db_path(self) -> Path:
@@ -98,6 +102,9 @@ def load_settings(
 
     server = raw.get("server", {})
     watch = raw.get("watch", {})
+    updates = raw.get("updates", {})
+    if not isinstance(updates.get("check", True), bool):
+        raise ConfigError(f"{config_path}: updates.check must be true or false")
     try:
         watch_interval = float(watch.get("interval_minutes", 10))
     except (TypeError, ValueError) as exc:
@@ -125,4 +132,5 @@ def load_settings(
         sources=tuple(sources),
         config_path=config_path,
         watch_interval_minutes=watch_interval,
+        update_check=updates.get("check", True),
     )

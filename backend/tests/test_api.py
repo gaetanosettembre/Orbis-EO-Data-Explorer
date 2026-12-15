@@ -104,6 +104,7 @@ def test_openapi_documents_all_endpoints(client):
     paths = client.get("/api/openapi.json").json()["paths"]
     for p in [
         "/api/health",
+        "/api/info",
         "/api/facets",
         "/api/sources",
         "/api/sources/{source_id}",
@@ -527,3 +528,23 @@ def test_timeline_ignores_dates_but_applies_other_filters(client):
     reachable = _months(client.get("/api/scenes/timeline?reachability=reachable"))
     assert "2020-09" not in reachable  # E is only on the offline NAS
     assert "2021-01" in reachable  # A also has a copy on the PC
+
+
+# -- info ----------------------------------------------------------------------------------
+
+
+def test_info(client, env):
+    from orbis import __version__
+
+    body = client.get("/api/info").json()
+    assert body["version"] == __version__
+    assert body["license"] == "Apache-2.0"
+    assert body["author"] == "Gaetano Settembre"
+    assert f"## {__version__}" in body["changelog"]
+    assert "Gaetano Settembre" in body["notice"] and body["contributors"]
+    system = body["system"]
+    assert system["scenes"] == 6 and system["sources"] == 2 and system["files"] == 7
+    assert system["index_bytes"] > 0
+    assert system["data_dir"] == str(env["tmp"] / "appdata")
+    assert body["update_check"] is True
+    assert client.get("/api/health").json()["update_check"] is True

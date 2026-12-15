@@ -99,6 +99,14 @@ Imagery: Sentinel-2 cloudless 2016 by EOX.*
   downloads, damaged archives). They still appear in the results list, with the date and
   level taken from their file name, but without a footprint.
 
+### Info
+
+The version you run, what changed in each release, the licence and credits, and where Orbis
+keeps its index and log file (with **Copy path**, handy when reporting a problem). Once a day
+the page asks GitHub whether a newer release exists; if so, **Info** in the menu shows an
+*Update* badge and the page links to the download. Turn this off with `[updates] check =
+false`. Without an internet connection nothing is shown.
+
 ## Settings (`config.toml`)
 
 Optional. Create `config.toml` in the data folder (or pass `--config PATH`):
@@ -110,6 +118,9 @@ port = 8000
 
 [watch]
 interval_minutes = 10   # rescans of folders marked "Rescan automatically"; 0 turns them off
+
+[updates]
+check = true            # the Info page asks GitHub once a day for a newer release
 
 [[sources]]             # sources can also be declared here instead of in the interface
 name = "NAS"
