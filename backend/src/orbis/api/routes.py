@@ -8,9 +8,12 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Query, Request, Response, status
 from fastapi.responses import FileResponse
 
-from orbis import __version__, about, queries
+from orbis import __version__, about, deletion, queries
 from orbis.api.deps import Conn, Filters, Scans, client_is_local, is_loopback
 from orbis.api.schemas import (
+    DeleteOut,
+    DeleteRequest,
+    DeletionOut,
     DuplicateGroup,
     FacetsOut,
     ForgetRequest,
@@ -19,6 +22,7 @@ from orbis.api.schemas import (
     InfoOut,
     Message,
     MissingFileOut,
+    PlanOut,
     ScanErrorOut,
     ScanRequest,
     ScanRunOut,
@@ -35,6 +39,7 @@ from orbis.api.schemas import (
 from orbis.branding import APP_NAME
 from orbis.db import schema_version
 from orbis.reveal import RevealError, reveal_in_file_manager
+from orbis.scan_manager import ScanManager
 from orbis.store import (
     NotFoundError,
     StoreError,
@@ -290,6 +295,57 @@ def reveal_location(location_id: int, request: Request, conn: Conn) -> dict:
     except RevealError as exc:
         raise HTTPException(409, str(exc)) from exc
     return {"detail": "opened"}
+
+
+# -- deleting duplicate copies (the one write into data folders; see orbis/deletion.py) -----
+
+
+def _deletion_guard(request: Request, scans: ScanManager) -> None:
+    if not client_is_local(request):
+        raise HTTPException(
+            403, "Copies can only be deleted from a browser on the computer Orbis runs on."
+        )
+    if scans.status()["running"]:
+        raise HTTPException(409, "A scan is running. Wait for it to finish, then try again.")
+
+
+@router.post(
+    "/duplicates/plan",
+    response_model=PlanOut,
+    responses={403: {"model": Message}, 409: {"model": Message}},
+    tags=["duplicates"],
+)
+def plan_deletion(body: DeleteRequest, request: Request, conn: Conn, scans: Scans) -> dict:
+    """Check a deletion without doing it: what would go to the Trash, what is permanent."""
+    _deletion_guard(request, scans)
+    try:
+        return deletion.plan(conn, body.keep, body.delete).as_dict()
+    except deletion.DeletionRefused as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+@router.post(
+    "/duplicates/delete",
+    response_model=DeleteOut,
+    responses={403: {"model": Message}, 409: {"model": Message}},
+    tags=["duplicates"],
+)
+def delete_duplicates(body: DeleteRequest, request: Request, conn: Conn, scans: Scans) -> dict:
+    """Delete the chosen copies of one product, keeping `keep`. Every condition is checked
+    again right before each file; per-file results say what happened."""
+    _deletion_guard(request, scans)
+    try:
+        return deletion.execute(
+            conn, body.keep, body.delete, confirm_permanent=body.confirm_permanent
+        )
+    except deletion.DeletionRefused as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+@router.get("/deletions", response_model=list[DeletionOut], tags=["duplicates"])
+def deletions(conn: Conn, limit: Annotated[int, Query(ge=1, le=500)] = 50) -> list[dict]:
+    """Files Orbis deleted, newest first."""
+    return deletion.recent_deletions(conn, limit)
 
 
 # -- errors --------------------------------------------------------------------------------

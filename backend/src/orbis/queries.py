@@ -308,6 +308,7 @@ def sources_with_stats(conn: sqlite3.Connection) -> list[dict[str, Any]]:
             "n_missing": r["n_missing"],
             "n_errors": r["n_errors"],
             "n_bytes": r["n_bytes"],
+            "allow_delete": bool(r["allow_delete"]),
         }
         for r in rows
     ]

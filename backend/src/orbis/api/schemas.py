@@ -19,6 +19,9 @@ class SourcePatch(BaseModel):
     root_path: str | None = Field(default=None, min_length=1)
     watch: bool | None = None
     enabled: bool | None = None
+    allow_delete: bool | None = Field(
+        default=None, description="Allow deleting duplicate copies found in this source"
+    )
 
 
 class SourceOut(BaseModel):
@@ -34,6 +37,9 @@ class SourceOut(BaseModel):
     n_missing: int = 0
     n_errors: int = 0
     n_bytes: int = Field(default=0, description="Size of the files found at the last scan")
+    allow_delete: bool = Field(
+        default=False, description="Whether duplicate copies in this source may be deleted"
+    )
 
 
 class ScanRequest(BaseModel):
@@ -172,11 +178,16 @@ class SceneDetail(BaseModel):
 
 
 class DuplicateLocation(BaseModel):
+    id: int = Field(description="Location id")
     path: str
     container: str
+    size: int
+    source_id: int
     source: str
     missing: bool
     reachable: bool
+    readable: bool = Field(description="The file was read successfully when indexed")
+    allow_delete: bool = Field(description="Its source allows deleting duplicate copies")
 
 
 class DuplicateGroup(BaseModel):
@@ -184,6 +195,60 @@ class DuplicateGroup(BaseModel):
     product_id: str
     mixed_containers: bool
     locations: list[DuplicateLocation]
+
+
+class DeleteRequest(BaseModel):
+    keep: int = Field(description="Location id of the copy to keep")
+    delete: list[int] = Field(min_length=1, description="Location ids of the copies to delete")
+    confirm_permanent: bool = Field(
+        default=False, description="Required when a copy is on a network share (no Trash)"
+    )
+
+
+class PlanItemOut(BaseModel):
+    location_id: int
+    path: str
+    source_id: int
+    source: str
+    size: int
+    method: Literal["trash", "permanent"]
+    recycle_folder: str | None = Field(description="A network recycle bin found on the share")
+
+
+class PlanOut(BaseModel):
+    scene_id: int
+    product_id: str
+    kept_path: str
+    items: list[PlanItemOut]
+    bytes: int
+    needs_permanent_confirmation: bool
+
+
+class DeleteItemResult(BaseModel):
+    location_id: int
+    path: str
+    method: Literal["trash", "permanent"] | None = None
+    error: str | None = None
+
+
+class DeleteOut(BaseModel):
+    product_id: str
+    kept_path: str
+    deleted: int
+    bytes: int
+    results: list[DeleteItemResult]
+
+
+class DeletionOut(BaseModel):
+    id: int
+    deleted_at: str
+    source_id: int | None
+    source_name: str
+    product_id: str
+    path: str
+    size: int
+    method: Literal["trash", "permanent"]
+    kept_path: str
 
 
 class ScanErrorOut(BaseModel):

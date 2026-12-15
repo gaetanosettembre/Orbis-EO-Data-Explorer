@@ -41,6 +41,7 @@ class Source:
     origin: str
     reachable: bool | None
     last_scan_at: str | None
+    allow_delete: bool = False
 
     @classmethod
     def from_row(cls, row: sqlite3.Row) -> Source:
@@ -53,6 +54,7 @@ class Source:
             origin=row["origin"],
             reachable=None if row["reachable"] is None else bool(row["reachable"]),
             last_scan_at=row["last_scan_at"],
+            allow_delete=bool(row["allow_delete"]),
         )
 
 
@@ -156,6 +158,7 @@ def update_source(
     root_path: str | None = None,
     watch: bool | None = None,
     enabled: bool | None = None,
+    allow_delete: bool | None = None,
 ) -> Source:
     current = get_source(conn, source_id)
     new_name, new_path = _validate_source(name or current.name, root_path or current.root_path)
@@ -164,12 +167,14 @@ def update_source(
     try:
         with conn:
             conn.execute(
-                "UPDATE sources SET name = ?, root_path = ?, watch = ?, enabled = ? WHERE id = ?",
+                "UPDATE sources SET name = ?, root_path = ?, watch = ?, enabled = ?,"
+                " allow_delete = ? WHERE id = ?",
                 (
                     new_name,
                     new_path,
                     int(current.watch if watch is None else watch),
                     int(current.enabled if enabled is None else enabled),
+                    int(current.allow_delete if allow_delete is None else allow_delete),
                     source_id,
                 ),
             )
@@ -408,8 +413,9 @@ def forget_missing(conn: sqlite3.Connection, location_ids: Sequence[int] | None)
 def duplicate_groups(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     """Scenes with more than one location, flagging mixed container types (e.g. .he5 + .zip)."""
     rows = conn.execute(
-        "SELECT s.id AS scene_id, s.product_id, l.path, l.container, l.missing, src.name AS source,"
-        " src.reachable FROM scenes s JOIN locations l ON l.scene_id = s.id"
+        "SELECT s.id AS scene_id, s.product_id, l.id AS location_id, l.path, l.container,"
+        " l.size, l.missing, l.index_status, src.id AS source_id, src.name AS source,"
+        " src.reachable, src.allow_delete FROM scenes s JOIN locations l ON l.scene_id = s.id"
         " JOIN sources src ON src.id = l.source_id"
         " WHERE s.id IN (SELECT scene_id FROM locations GROUP BY scene_id HAVING COUNT(*) > 1)"
         " ORDER BY s.product_id, l.path"
@@ -422,11 +428,16 @@ def duplicate_groups(conn: sqlite3.Connection) -> list[dict[str, Any]]:
         )
         g["locations"].append(
             {
+                "id": r["location_id"],
                 "path": r["path"],
                 "container": r["container"],
+                "size": r["size"],
+                "source_id": r["source_id"],
                 "source": r["source"],
                 "missing": bool(r["missing"]),
                 "reachable": bool(r["reachable"]) and not r["missing"],
+                "readable": r["index_status"] == "ok",
+                "allow_delete": bool(r["allow_delete"]),
             }
         )
     for g in groups.values():
