@@ -351,6 +351,57 @@ def delete_orphan_scenes(conn: sqlite3.Connection) -> int:
     return cur.rowcount
 
 
+def prune_quicklooks(conn: sqlite3.Connection, quicklook_dir: Path | None) -> int:
+    """Delete preview PNGs (in Orbis's own data folder) that no scene refers to any more."""
+    if quicklook_dir is None or not quicklook_dir.is_dir():
+        return 0
+    keep = referenced_quicklooks(conn)
+    removed = 0
+    for f in quicklook_dir.glob("*.png"):
+        if f.name not in keep:
+            f.unlink(missing_ok=True)
+            removed += 1
+    return removed
+
+
+def missing_files(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    """Indexed files that the last scan of their (reachable) source did not find."""
+    rows = conn.execute(
+        "SELECT l.id, l.path, l.size, l.last_seen_at, l.scene_id, s.product_id,"
+        " src.id AS source_id, src.name AS source,"
+        " (SELECT COUNT(*) FROM locations o WHERE o.scene_id = l.scene_id AND o.id != l.id"
+        "  AND o.missing = 0) AS other_copies"
+        " FROM locations l JOIN scenes s ON s.id = l.scene_id"
+        " JOIN sources src ON src.id = l.source_id"
+        " WHERE l.missing = 1 ORDER BY src.name, l.path"
+    ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def forget_missing(conn: sqlite3.Connection, location_ids: Sequence[int] | None) -> tuple[int, int]:
+    """Remove missing files from the index (all of them when location_ids is None).
+
+    Only rows marked missing are touched, whatever ids are passed; a scene left without any
+    file is removed too. Returns (files, scenes) removed. Nothing on disk is touched.
+    """
+    with conn:
+        if location_ids is None:
+            files = conn.execute("DELETE FROM locations WHERE missing = 1").rowcount
+        else:
+            ids = list(dict.fromkeys(int(i) for i in location_ids))
+            files = 0
+            for start in range(0, len(ids), 500):
+                chunk = ids[start : start + 500]
+                files += conn.execute(
+                    f"DELETE FROM locations WHERE missing = 1 AND id IN ({', '.join('?' * len(chunk))})",
+                    chunk,
+                ).rowcount
+        scenes = delete_orphan_scenes(conn)
+    if files:
+        log.info("missing files forgotten", extra={"files": files, "scenes": scenes})
+    return files, scenes
+
+
 # -- read helpers --------------------------------------------------------------------------
 
 

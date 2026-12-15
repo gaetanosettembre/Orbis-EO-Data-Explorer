@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 
 import { Breakable } from '../components/Breakable'
+import { MissingFiles } from '../components/MissingFiles'
 import { api } from '../lib/api'
 import { formatWhen, plural } from '../lib/format'
 import type { ScanError } from '../lib/types'
@@ -29,10 +30,11 @@ export function ErrorsPage({ dataVersion }: { dataVersion: number }) {
     <div className="page">
       <header className="page-head">
         <div>
-          <h1>Scan errors</h1>
+          <h1>Errors</h1>
           <p className="lede">
-            Files and folders that could not be read during scans. Unreadable products stay in the
-            index under their file name, without a footprint.
+            Indexed files that have disappeared, and files or folders that could not be read
+            during scans. Unreadable products stay in the index under their file name, without a
+            footprint.
           </p>
         </div>
         {errors && errors.length > 0 && (
@@ -58,6 +60,8 @@ export function ErrorsPage({ dataVersion }: { dataVersion: number }) {
           </div>
         )}
       </header>
+      <MissingFiles dataVersion={dataVersion} />
+      <h2 className="section-title">Scan errors</h2>
       {message && <p className="status warn page-error">{message}</p>}
       {errors && <p className="summary">{errors.length === 0 ? 'No errors.' : plural(errors.length, 'error')}</p>}
       {errors && errors.length > 0 && (

@@ -13,9 +13,12 @@ from orbis.api.deps import Conn, Filters, Scans, client_is_local, is_loopback
 from orbis.api.schemas import (
     DuplicateGroup,
     FacetsOut,
+    ForgetRequest,
+    ForgetResult,
     HealthOut,
     InfoOut,
     Message,
+    MissingFileOut,
     ScanErrorOut,
     ScanRequest,
     ScanRunOut,
@@ -36,7 +39,10 @@ from orbis.store import (
     StoreError,
     add_source,
     duplicate_groups,
+    forget_missing,
     get_source,
+    missing_files,
+    prune_quicklooks,
     remove_source,
     set_source_reachable,
     update_source,
@@ -291,6 +297,24 @@ def list_errors(
 ) -> list[dict]:
     """Per-file error log (corrupt files, unreadable zips, unlistable folders), newest first."""
     return queries.scan_errors(conn, source_id, limit, offset)
+
+
+@router.get("/missing", response_model=list[MissingFileOut], tags=["errors"])
+def missing(conn: Conn) -> list[dict]:
+    """Indexed files the last scan of their source did not find (moved or deleted).
+
+    Files on a source that could not be reached are never listed: an offline NAS is not
+    the same as deleted files.
+    """
+    return missing_files(conn)
+
+
+@router.post("/missing/forget", response_model=ForgetResult, tags=["errors"])
+def forget(request: Request, conn: Conn, body: ForgetRequest) -> dict:
+    """Remove missing files from the index (only the index: nothing on disk is touched)."""
+    files, scenes = forget_missing(conn, body.location_ids)
+    prune_quicklooks(conn, request.app.state.settings.quicklook_dir)
+    return {"files": files, "scenes": scenes}
 
 
 @router.delete("/errors", status_code=status.HTTP_204_NO_CONTENT, tags=["errors"])

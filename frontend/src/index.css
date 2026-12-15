@@ -1385,3 +1385,24 @@ table.errors {
   font-size: var(--t-xs);
   font-weight: 600;
 }
+
+/* -- Errors page: missing files ------------------------------------------------------- */
+
+.card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  margin-bottom: 8px;
+}
+.card-head .hint {
+  max-width: 70ch;
+}
+.section-title {
+  margin: 8px 0 0;
+  font-size: var(--t-l);
+}
+.muted.size {
+  display: block;
+  font-size: var(--t-xs);
+}

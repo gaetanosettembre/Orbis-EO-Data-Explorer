@@ -241,6 +241,29 @@ class InfoOut(BaseModel):
     system: SystemInfo
 
 
+class MissingFileOut(BaseModel):
+    id: int = Field(description="Location id")
+    path: str
+    size: int
+    last_seen_at: str = Field(description="When a scan last found the file")
+    scene_id: int
+    product_id: str
+    source_id: int
+    source: str
+    other_copies: int = Field(description="Copies of the same product still present")
+
+
+class ForgetRequest(BaseModel):
+    location_ids: list[int] | None = Field(
+        default=None, description="Missing files to forget; omit to forget all of them"
+    )
+
+
+class ForgetResult(BaseModel):
+    files: int = Field(description="Files removed from the index")
+    scenes: int = Field(description="Scenes removed because no file of theirs is left")
+
+
 class HealthOut(BaseModel):
     status: Literal["ok"]
     app: str

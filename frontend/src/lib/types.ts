@@ -171,6 +171,18 @@ export interface Health {
   update_check: boolean
 }
 
+export interface MissingFile {
+  id: number
+  path: string
+  size: number
+  last_seen_at: string
+  scene_id: number
+  product_id: string
+  source_id: number
+  source: string
+  other_copies: number
+}
+
 export interface Info {
   app: string
   tagline: string

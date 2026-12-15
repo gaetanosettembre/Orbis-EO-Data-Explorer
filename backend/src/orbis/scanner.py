@@ -28,7 +28,7 @@ from orbis.store import (
     Source,
     get_source,
     list_sources,
-    referenced_quicklooks,
+    prune_quicklooks,
     set_quicklook,
     set_source_reachable,
     upsert_location,
@@ -276,12 +276,7 @@ class Scanner:
 
     def _prune_quicklooks(self) -> None:
         """Delete quicklook files no scene refers to any more (e.g. after a removed source)."""
-        if self.quicklook_dir is None or not self.quicklook_dir.is_dir():
-            return
-        keep = referenced_quicklooks(self.conn)
-        for f in self.quicklook_dir.glob("*.png"):
-            if f.name not in keep:
-                f.unlink(missing_ok=True)
+        prune_quicklooks(self.conn, self.quicklook_dir)
 
     def _walk(
         self, root: Path, source: Source, progress: ScanProgress, failed_dirs: list[str]
