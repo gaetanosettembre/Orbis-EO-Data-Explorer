@@ -20,6 +20,7 @@ import { formatDate } from '../lib/format'
 import { imageCorners } from '../lib/geo'
 import { DASHED_LEVELS, KNOWN_LEVELS, LEVEL_HUES, levelStyle } from '../lib/levels'
 import type { SceneFeature } from '../lib/types'
+import { GoToPlace, type GoTarget } from './GoToPlace'
 
 type Basemap = 'satellite' | 'map'
 type Projection = 'globe' | 'mercator'
@@ -529,6 +530,23 @@ export function GlobeMap({
     else map.once('load', run)
   }, [projection])
 
+  const placeMarker = useRef<Marker | null>(null)
+  const goTo = (t: GoTarget) => {
+    const map = mapRef.current
+    if (!map) return
+    didInitialFit.current = true
+    placeMarker.current?.remove()
+    const el = document.createElement('div')
+    el.className = 'place-marker'
+    el.title = t.label
+    placeMarker.current = new Marker({ element: el }).setLngLat([t.lon, t.lat]).addTo(map)
+    map.flyTo({ center: [t.lon, t.lat], zoom: t.zoom, duration: reducedMotion() ? 0 : 1600 })
+  }
+  const clearPlace = () => {
+    placeMarker.current?.remove()
+    placeMarker.current = null
+  }
+
   return (
     <div className="map-wrap">
       <div ref={container} className="map" aria-label="Map of scene footprints" role="region" />
@@ -563,6 +581,7 @@ export function GlobeMap({
             </button>
           ))}
         </div>
+        <GoToPlace onGo={goTo} onClear={clearPlace} />
       </div>
       {tilesFailing && (
         <p className="map-offline" role="status">

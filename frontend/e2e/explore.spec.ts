@@ -87,10 +87,49 @@ test('sources and duplicates pages', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Sources', level: 1 })).toBeVisible()
   await expect(page.getByText('Synthetic', { exact: true })).toBeVisible()
 
-  await page.getByRole('link', { name: 'Duplicates' }).click()
+  await page.getByRole('navigation').getByRole('link', { name: 'Duplicates' }).click()
   await expect(page.getByRole('heading', { name: 'Duplicates', level: 1 })).toBeVisible()
   await expect(page.getByText(/1 product with several copies/)).toBeVisible()
   await expect(page.getByText('zipped + unzipped')).toBeVisible()
+})
+
+test('deleting a copy is offered only where allowed, and confirmed first', async ({ page }) => {
+  await page.goto('/#/duplicates')
+  await expect(page.getByText(/switch on/)).toBeVisible()
+  await expect(page.getByRole('radio', { name: 'Keep' })).toHaveCount(0)
+
+  page.on('dialog', (d) => void d.accept())
+  await page.goto('/#/sources')
+  const allow = page.getByLabel('Allow deleting duplicates here')
+  await allow.click()
+  await expect(allow).toBeChecked()
+  try {
+    await page.goto('/#/duplicates')
+    await page.getByRole('radio', { name: 'Keep' }).first().check()
+    await page.getByRole('button', { name: /^Delete 1 copy/ }).click()
+    const dialog = page.getByRole('dialog', { name: /Delete 1 copy/ })
+    await expect(dialog).toBeVisible()
+    await expect(dialog.getByText(/Frees/)).toBeVisible()
+    // Cancel: nothing is deleted (the e2e server would use the real Trash).
+    await dialog.getByRole('button', { name: 'Cancel' }).click()
+    await expect(dialog).toBeHidden()
+    await expect(page.getByText('Deleted by Orbis')).toHaveCount(0)
+  } finally {
+    await page.goto('/#/sources')
+    await page.getByLabel('Allow deleting duplicates here').click()
+    await expect(page.getByLabel('Allow deleting duplicates here')).not.toBeChecked()
+  }
+})
+
+test('go to a place by name or coordinates', async ({ page }) => {
+  await page.goto('/')
+  const box = page.getByRole('combobox', { name: 'Go to place' })
+  await box.fill('torino')
+  await expect(page.getByRole('option', { name: /Turin \(Torino\)/ })).toBeVisible()
+  await box.press('Enter')
+  await expect(box).toHaveValue('Turin')
+  await box.fill('41.1, 16.87')
+  await expect(page.getByRole('option', { name: /41\.1000, 16\.8700/ })).toBeVisible()
 })
 
 test('info page shows version, licence and changelog', async ({ page }) => {

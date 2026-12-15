@@ -88,6 +88,11 @@ Add each folder that contains products: a local folder (`/Users/me/Data/PRISMA`,
 *Screenshots: synthetic PRISMA test files and DLR's public EnMAP example; EnMAP preview: contains modified EnMAP data © DLR 2022.
 Imagery: Sentinel-2 cloudless 2016 by EOX.*
 
+- **Go to place**, next to the map buttons, flies the map to a city or town (about 7,000
+  from Natural Earth; names in English, Italian, German, French, Spanish and Portuguese
+  work, so *Torino* finds Turin) or to coordinates typed as latitude, longitude:
+  `41.11, 16.87`, `41.11 16.87` or `41.11N 16.87E`. Use the arrow keys and Enter to pick;
+  Esc clears it. It works offline.
 - **Globe / Flat** switches the projection, **Satellite / Map** the background. The address
   of a selected product (`#/explore?scene=12`) can be bookmarked or sent to a colleague who
   uses the same Orbis.

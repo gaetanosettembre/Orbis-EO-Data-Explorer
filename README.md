@@ -50,7 +50,8 @@ uv run orbis serve --open                  # UI at http://127.0.0.1:8000, API do
 
 - **Explore**: scenes on a globe (or flat map) over Sentinel-2 cloudless imagery, or
   OpenStreetMap. Filter by mission, level, acquisition date, cloud cover, source and
-  availability; search by product ID, date or folder name. Zoomed out, each scene is a dot;
+  availability; search by product ID, date or folder name; jump to a city or to
+  coordinates with **Go to place**. Zoomed out, each scene is a dot;
   zoomed in, its footprint. Click anywhere to list every scene covering that point; pick one
   for its metadata, a true-colour preview (optionally laid over the map) and the places it
   is stored, with *Copy path* and *Open folder*. A timeline above the results shows
@@ -168,7 +169,8 @@ which credits the original author, Gaetano Settembre. See also
 - Imagery: [Sentinel-2 cloudless 2016](https://s2maps.eu) by EOX IT Services GmbH
   (contains modified Copernicus Sentinel data 2016), CC BY 4.0.
 - Map: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.
-- Offline outlines: [Natural Earth](https://www.naturalearthdata.com), public domain.
+- Offline outlines and place names: [Natural Earth](https://www.naturalearthdata.com),
+  public domain.
 - Screenshots: the EnMAP scene is DLR's public
   [example product](https://www.enmap.org/data_tools/exampledata/) (Tyrol, 12 June 2022):
   contains modified EnMAP data © DLR 2022. The PRISMA scenes are synthetic test files.

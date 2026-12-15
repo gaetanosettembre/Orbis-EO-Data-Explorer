@@ -578,6 +578,76 @@ input[type='radio'] {
     inset 0 0 0 2px rgba(11, 21, 34, 0.85);
 }
 
+.place-marker {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow:
+    0 0 0 2px rgba(11, 21, 34, 0.85),
+    0 0 0 7px rgba(255, 255, 255, 0.28);
+}
+
+.goto {
+  position: relative;
+}
+.goto input {
+  font: inherit;
+  font-size: var(--t-xs);
+  width: 220px;
+  height: 100%;
+  min-height: 30px;
+  padding: 5px 10px;
+  color: var(--ink);
+  background: rgba(15, 26, 40, 0.9);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.goto input::placeholder {
+  color: var(--ink-3);
+}
+.goto input:focus-visible {
+  outline: 2px solid var(--ink-2);
+  outline-offset: 1px;
+}
+.goto-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 5;
+  width: 300px;
+  max-height: 340px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+}
+.goto-list li[role='option'] {
+  padding: 6px 8px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.goto-list li[aria-selected='true'] {
+  background: var(--raised);
+}
+.goto-name {
+  display: block;
+  font-size: var(--t-s);
+}
+.goto-detail,
+.goto-hint {
+  display: block;
+  font-size: var(--t-xs);
+  color: var(--ink-3);
+}
+.goto-hint {
+  padding: 6px 8px;
+}
+
 .maplibregl-popup.scene-tip .maplibregl-popup-content {
   background: var(--panel);
   color: var(--ink);
