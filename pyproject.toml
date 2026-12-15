@@ -1,6 +1,6 @@
 [project]
 name = "orbis"
-version = "0.2.1"
+version = "0.3.0"
 description = "Local explorer for Earth Observation satellite products: what you have, where it is on Earth, where it is stored."
 readme = "README.md"
 license = "Apache-2.0"

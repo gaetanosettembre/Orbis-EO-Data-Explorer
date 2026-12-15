@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.3.0
+
+- **Delete extra copies.** On the Duplicates page, choose the copy to keep and delete the
+  others. This works only in folders where you switch on *Allow deleting duplicates here*
+  in Sources (off by default), only from the computer Orbis runs on, and never for the last
+  copy or for unpacked folders. A confirmation lists every file: local files go to the
+  Trash, while on network shares deleting is permanent and needs a separate tick. Before
+  each file Orbis checks again that the copy you keep is there and readable and that
+  nothing has changed. Every deletion is listed on the page and written to the log.
+  Scanning itself is still read-only.
+- **Space used.** Sources shows the size of each folder and a breakdown by mission and
+  level. Duplicates shows how much space keeping one copy of each product would free.
+- **Files no longer found.** The Errors page lists files that a scan did not find any more.
+  **Forget** removes them from the index. Sources that cannot be reached are left alone.
+- **Info page.** Shows the version, what's new, the licence, contributors, credits and
+  where Orbis keeps its index and log. Once a day it checks GitHub for a newer release (turn
+  this off with `[updates] check = false`).
+- **Go to place.** Type a city or town name (from Natural Earth, also in Italian, German,
+  French, Spanish and Portuguese) or coordinates, and the map flies there. It works offline.
+- **Licence.** Orbis is now under the Apache License 2.0. Anyone can use, change and
+  share it, as long as they keep the copyright and the `NOTICE` file crediting its author.
+
 ## 0.2.1
 
 - **Snapshots are no longer indexed.** Scanning a NAS share from its root skipped Synology's
